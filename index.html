@@ -114,9 +114,9 @@ const TUT_STEPS = [
   { text: 'Шаг 1/6 — выбери самолёт: кликни по нему на радаре', done: () => !!selectedPlane() },
   { text: 'Шаг 2/6 — задай вектор: кликни по любой точке радара', done: () => { const p = selectedPlane(); return !!(p && p.vec); } },
   { text: 'Шаг 3/6 — снижайся кнопкой «▼ −1000 фт» (или S) до ≤ 3500 фт', done: () => { const p = selectedPlane(); return !!(p && p.targetAlt <= 3500); } },
-  { text: 'Шаг 4/6 — выведи на ось полосы (белая линия) курсом на восток', done: () => { const p = selectedPlane(); return !!(p && p.x < RWY.x1 && Math.abs(p.y - RWY.y) < 30 && Math.abs(angDiff(p.hdg, RWY.hdg)) < 20); } },
+  { text: 'Шаг 4/6 — веди вдоль оси полосы слева направо (заход с запада, курс ► на восток)', done: () => { const p = selectedPlane(); return !!(p && p.x < RWY.x1 && Math.abs(p.y - RWY.y) < 30 && Math.abs(angDiff(p.hdg, RWY.hdg)) < 20); } },
   { text: 'Шаг 5/6 — замедли до ≤ 210 узлов кнопкой «−10 узл» (или A)', done: () => { const p = selectedPlane(); return !!(p && p.spd <= 210); } },
-  { text: 'Шаг 6/6 — на оси, низко, медленно: жми «ПОСАДКА» (или L)', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
+  { text: 'Шаг 6/6 — все галочки зелёные справа: жми «ПОСАДКА» (L), самолёт сядет сам', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
 ];
 
 function reset() {
@@ -150,6 +150,8 @@ function startTutorial() {
   G.state = 'playing';
   G.tut = { step: 0, done: false };
   spawnPlane();
+  const tp = G.planes[0];
+  if (tp) { tp.alt = tp.targetAlt = 9000; tp.spd = tp.targetSpd = 180; }
   toast('Обучение: следуй подсказке сверху радара', 'info');
   beep(520, 0.15, 'sine', 0.05);
 }
@@ -179,7 +181,7 @@ function spawnPlane() {
   else { x = 40 + Math.random() * (W - 80); y = RH + 30; }
 
   const hdg = norm(angTo({ x, y }, AIRPORT) + (Math.random() * 40 - 20));
-  const alt = Math.round((6000 + Math.random() * 14000) / 1000) * 1000;
+  const alt = Math.round((6000 + Math.random() * 8000) / 1000) * 1000;
   const spd = 160 + Math.floor(Math.random() * 80);
   const cs = PREFIXES[Math.floor(Math.random() * PREFIXES.length)] + (100 + Math.floor(Math.random() * 900));
 
@@ -219,14 +221,18 @@ function cmdVector(x, y) {
   p.vec = { x, y };
 }
 
+function glideFtPerPx() { return LAND_DESCENT / (150 * PX_PER_KT); }
+
 function canLand(p) {
   if (p.state !== 'inbound') return { ok: false, why: 'уже не в заходе' };
-  if (Math.abs(angDiff(p.hdg, RWY.hdg)) > 30) return { ok: false, why: 'не на курсе полосы (нужен курс на восток)' };
+  if (Math.abs(angDiff(p.hdg, RWY.hdg)) > 30) return { ok: false, why: 'не на курсе полосы (нужен курс на восток ►)' };
   if (Math.abs(p.y - RWY.y) > 40) return { ok: false, why: 'далеко от оси полосы' };
   if (p.x > RWY.x1 + 20) return { ok: false, why: 'пролетел начало полосы' };
   if (p.x < RWY.x1 - 600) return { ok: false, why: 'слишком далеко от полосы' };
   if (p.alt > 3500) return { ok: false, why: 'слишком высоко (' + p.alt + ' футов)' };
   if (p.spd > 210) return { ok: false, why: 'слишком быстро (' + Math.round(p.spd) + ' узлов)' };
+  const dist = Math.max(0, RWY.x1 + 40 - p.x);
+  if (p.alt > dist * glideFtPerPx() + 600) return { ok: false, why: 'не снизишься к полосе — подведи ближе или ниже' };
   return { ok: true };
 }
 
@@ -346,12 +352,15 @@ function update(dt) {
       p.hdg = norm(p.hdg + clamp(d, -step, step));
       if (Math.hypot(p.vec.x - p.x, p.vec.y - p.y) < 15) p.vec = null;
     } else if (p.state === 'landing') {
-      const want = angTo(p, { x: RWY.x1 + 50, y: RWY.y });
+      // глиссада: цель снижения привязана к расстоянию до точки касания
+      const td = { x: RWY.x1 + 40, y: RWY.y };
+      const want = angTo(p, td);
       const d = angDiff(want, p.hdg);
       const step = 70 * dt;
       p.hdg = norm(p.hdg + clamp(d, -step, step));
-      p.targetAlt = 0;
-      p.targetSpd = p.alt > 500 ? 150 : 120;
+      p.targetSpd = 150;
+      const dist = Math.max(0, td.x - p.x);
+      p.targetAlt = dist * glideFtPerPx();
     }
 
     const vertRate = p.state === 'landing' ? LAND_DESCENT : CLIMB_RATE;
@@ -455,6 +464,23 @@ function drawRunway() {
     ctx.fillRect(x1 + 2 + i * 5, y - 5, 2, 10);
     ctx.fillRect(x2 - 4 - i * 5, y - 5, 2, 10);
   }
+  // продолжение осевой линии на запад — визуальный коридор захода
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.moveTo(20, y);
+  ctx.lineTo(x1, y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath();
+  ctx.moveTo(x1 - 14, y - 5);
+  ctx.lineTo(x1 - 2, y);
+  ctx.lineTo(x1 - 14, y + 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.font = '10px monospace';
+  ctx.fillText('заход', 24, y - 8);
   ctx.fillStyle = 'rgba(200,255,215,0.8)';
   ctx.font = '11px monospace';
   ctx.fillText('RWY 09', x1 - 8, y - 14);
@@ -580,6 +606,48 @@ function drawToasts() {
     ctx.fillText(t.text, 10, RH - 14 - (G.toasts.length - 1 - i) * 17);
   });
   ctx.globalAlpha = 1;
+}
+
+function wrapText(text, maxChars) {
+  const words = String(text).split(' ');
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (cur && (cur + ' ' + w).length > maxChars) { lines.push(cur); cur = w; }
+    else cur = cur ? cur + ' ' + w : w;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+// панель выбранного борта: цифры снижения + галочки готовности к посадке
+function drawSelBox() {
+  const p = selectedPlane();
+  if (!p || G.state !== 'playing') return;
+  const bw = 210, bh = 108, bx = W - bw - 8, by = 8;
+  ctx.fillStyle = 'rgba(4, 20, 10, 0.85)';
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = '#2c7a45';
+  ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+  ctx.font = '11px monospace';
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillText(p.cs + ' · RWY 09: заход слева ►', bx + 8, by + 15);
+  const dAlt = Math.round(p.targetAlt - p.alt);
+  ctx.fillStyle = '#c8ffd8';
+  ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) +
+    ' (' + (dAlt < 0 ? '−' : dAlt > 0 ? '+' : '±') + Math.abs(dAlt) + ' фт)  ' +
+    Math.round(p.spd) + '→' + Math.round(p.targetSpd) + ' узл', bx + 8, by + 30);
+  const checks = [
+    ['курс на восток ►', Math.abs(angDiff(p.hdg, RWY.hdg)) <= 30],
+    ['на оси полосы', Math.abs(p.y - RWY.y) <= 40],
+    ['высота ≤ 3500 фт', p.alt <= 3500],
+    ['скорость ≤ 210 узл', p.spd <= 210],
+    ['удаление до полосы', p.x <= RWY.x1 + 20 && p.x >= RWY.x1 - 600],
+  ];
+  checks.forEach((c, i) => {
+    ctx.fillStyle = c[1] ? '#5eff8a' : '#ff6b6b';
+    ctx.fillText((c[1] ? '✓ ' : '✗ ') + c[0], bx + 8, by + 46 + i * 13);
+  });
 }
 
 function drawTutorial() {
@@ -746,13 +814,15 @@ function drawPause() {
 function drawOver() {
   ctx.fillStyle = 'rgba(20, 2, 2, 0.85)';
   ctx.fillRect(0, 0, W, RH);
-  centerText(['КОНЕЦ СМЕНЫ', G.overReason], 190, 32, 36, '#ff5a5a');
+  centerText(['КОНЕЦ СМЕНЫ'], 160, 36, 30, '#ff5a5a');
+  const reasonLines = wrapText(G.overReason, 52);
+  centerText(reasonLines, 205, 20, 14, '#ffb0b0');
   centerText([
     'Счёт: ' + G.score + '   Посажено: ' + G.landed + '   Пропущено: ' + G.missed,
     'Рекорд: ' + G.best,
     '',
     'R или кнопка «ЗАНОВО» внизу — новая смена',
-  ], 280, 24, 16, '#ffd9d9');
+  ], 205 + reasonLines.length * 20 + 18, 22, 14, '#ffd9d9');
 }
 
 function draw() {
@@ -773,6 +843,7 @@ function draw() {
   drawEffects();
   drawToasts();
   drawTutorial();
+  drawSelBox();
   if (G.state === 'menu') drawMenu();
   else if (G.state === 'paused') drawPause();
   else if (G.state === 'over') drawOver();
