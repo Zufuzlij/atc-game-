@@ -33,14 +33,18 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
 const W = canvas.width;          // 1000
-const HUD_H = 34;                // верхняя строка статистики
-const RH = 600;                  // высота радара
-const PANEL_Y = HUD_H + RH;      // 634 — начало панели управления
+const HUD_H = 34;
+const RH = 600;
+const PANEL_Y = HUD_H + RH;      // 634
 const PANEL_H = 150;
-const CH = PANEL_Y + PANEL_H;    // 784 — общая высота канвы
+const CH = PANEL_Y + PANEL_H;    // 784
 
-const RWY = { x1: 420, x2: 580, y: 300, hdg: 0 };
-const AIRPORT = { x: (RWY.x1 + RWY.x2) / 2, y: RWY.y };
+// две параллельные полосы, посадка на восток (с запада)
+const RWYS = [
+  { x1: 420, x2: 580, y: 250, hdg: 0, name: '09L' },
+  { x1: 420, x2: 580, y: 350, hdg: 0, name: '09R' },
+];
+const AIRPORT = { x: 500, y: 300 };
 
 const TURN_RATE = 60;
 const CLIMB_RATE = 2200;
@@ -53,7 +57,12 @@ const VERT_SEP = 1000;
 
 const TUT_KEY = 'atc_tut_done';
 
-const PREFIXES = ['AFL', 'S7', 'UTA', 'VKO', 'SVO', 'NORD', 'AERO', 'URAL', 'POB', 'GOS'];
+// типы воздушных судов: силуэт, цвет, скорости, очки, позывные
+const TYPES = {
+  pax:   { scale: 1.35, color: '#8fd0ff', spdMin: 150, spdMax: 200, score: 100, prefixes: ['AFL', 'S7', 'UTA', 'VKO', 'SVO'] },
+  cargo: { scale: 1.15, color: '#ffb347', spdMin: 140, spdMax: 190, score: 120, prefixes: ['ABW', 'VDA', 'CGO'] },
+  mil:   { scale: 0.80, color: '#c8d6b0', spdMin: 220, spdMax: 300, score: 150, prefixes: ['VVS'] },
+};
 
 const G = {
   state: 'menu',
@@ -65,7 +74,6 @@ const G = {
   best: parseInt(localStorage.getItem('atc_best') || '0', 10),
   landed: 0,
   missed: 0,
-  lives: 3,
   streak: 0,
   time: 0,
   level: 1,
@@ -110,11 +118,15 @@ function toast(text, cls) {
   if (G.toasts.length > 5) G.toasts.shift();
 }
 
+function rwyFor(p) {
+  return Math.abs(p.y - RWYS[0].y) <= Math.abs(p.y - RWYS[1].y) ? RWYS[0] : RWYS[1];
+}
+
 const TUT_STEPS = [
   { text: 'Шаг 1/6 — выбери самолёт: кликни по нему на радаре', done: () => !!selectedPlane() },
   { text: 'Шаг 2/6 — задай вектор: кликни по любой точке радара', done: () => { const p = selectedPlane(); return !!(p && p.vec); } },
   { text: 'Шаг 3/6 — снижайся кнопкой «▼ −1000 фт» (или S) до ≤ 3500 фт', done: () => { const p = selectedPlane(); return !!(p && p.targetAlt <= 3500); } },
-  { text: 'Шаг 4/6 — веди вдоль оси полосы слева направо (заход с запада, курс ► на восток)', done: () => { const p = selectedPlane(); return !!(p && p.x < RWY.x1 && Math.abs(p.y - RWY.y) < 30 && Math.abs(angDiff(p.hdg, RWY.hdg)) < 20); } },
+  { text: 'Шаг 4/6 — веди вдоль оси одной из полос слева направо (курс ► на восток)', done: () => { const p = selectedPlane(); if (!p) return false; const r = rwyFor(p); return p.x < r.x1 && Math.abs(p.y - r.y) < 30 && Math.abs(angDiff(p.hdg, r.hdg)) < 20; } },
   { text: 'Шаг 5/6 — замедли до ≤ 210 узлов кнопкой «−10 узл» (или A)', done: () => { const p = selectedPlane(); return !!(p && p.spd <= 210); } },
   { text: 'Шаг 6/6 — все галочки зелёные справа: жми «ПОСАДКА» (L), самолёт сядет сам', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
 ];
@@ -127,7 +139,6 @@ function reset() {
   G.score = 0;
   G.landed = 0;
   G.missed = 0;
-  G.lives = 3;
   G.streak = 0;
   G.time = 0;
   G.level = 1;
@@ -180,20 +191,25 @@ function spawnPlane() {
   else if (edge === 2) { x = 40 + Math.random() * (W - 80); y = -30; }
   else { x = 40 + Math.random() * (W - 80); y = RH + 30; }
 
+  const roll = Math.random();
+  const type = roll < 0.5 ? 'pax' : roll < 0.75 ? 'cargo' : 'mil';
+  const T = TYPES[type];
+
   const hdg = norm(angTo({ x, y }, AIRPORT) + (Math.random() * 40 - 20));
   const alt = Math.round((6000 + Math.random() * 8000) / 1000) * 1000;
-  const spd = 160 + Math.floor(Math.random() * 80);
-  const cs = PREFIXES[Math.floor(Math.random() * PREFIXES.length)] + (100 + Math.floor(Math.random() * 900));
+  const spd = T.spdMin + Math.floor(Math.random() * (T.spdMax - T.spdMin));
+  const cs = T.prefixes[Math.floor(Math.random() * T.prefixes.length)] + (100 + Math.floor(Math.random() * 900));
 
   G.planes.push({
     id: G.nextId++,
-    cs,
+    cs, type,
     x, y, hdg,
     alt, targetAlt: alt,
     spd, targetSpd: spd,
     state: 'inbound',
     vec: null,
     flare: 0,
+    rwy: null,
   });
 }
 
@@ -225,13 +241,14 @@ function glideFtPerPx() { return LAND_DESCENT / (150 * PX_PER_KT); }
 
 function canLand(p) {
   if (p.state !== 'inbound') return { ok: false, why: 'уже не в заходе' };
-  if (Math.abs(angDiff(p.hdg, RWY.hdg)) > 30) return { ok: false, why: 'не на курсе полосы (нужен курс на восток ►)' };
-  if (Math.abs(p.y - RWY.y) > 40) return { ok: false, why: 'далеко от оси полосы' };
-  if (p.x > RWY.x1 + 20) return { ok: false, why: 'пролетел начало полосы' };
-  if (p.x < RWY.x1 - 600) return { ok: false, why: 'слишком далеко от полосы' };
+  const r = rwyFor(p);
+  if (Math.abs(angDiff(p.hdg, r.hdg)) > 30) return { ok: false, why: 'не на курсе полосы (нужен курс на восток ►)' };
+  if (Math.abs(p.y - r.y) > 40) return { ok: false, why: 'далеко от оси полосы' };
+  if (p.x > r.x1 + 20) return { ok: false, why: 'пролетел начало полосы' };
+  if (p.x < r.x1 - 600) return { ok: false, why: 'слишком далеко от полосы' };
   if (p.alt > 3500) return { ok: false, why: 'слишком высоко (' + p.alt + ' футов)' };
   if (p.spd > 210) return { ok: false, why: 'слишком быстро (' + Math.round(p.spd) + ' узлов)' };
-  const dist = Math.max(0, RWY.x1 + 40 - p.x);
+  const dist = Math.max(0, r.x1 + 40 - p.x);
   if (p.alt > dist * glideFtPerPx() + 600) return { ok: false, why: 'не снизишься к полосе — подведи ближе или ниже' };
   return { ok: true };
 }
@@ -243,30 +260,31 @@ function cmdLand() {
   if (!r.ok) { toast(p.cs + ': невозможно — ' + r.why, 'bad'); beep(180, 0.2, 'sawtooth', 0.05); return; }
   p.state = 'landing';
   p.vec = null;
-  toast(p.cs + ' допущен к посадке на RWY 09', 'ok');
+  p.rwy = rwyFor(p);
+  toast(p.cs + ' допущен к посадке на RWY ' + p.rwy.name, 'ok');
   chime();
 }
 
 function landSuccess(p) {
   G.landed++;
   G.streak++;
+  const base = TYPES[p.type].score;
   const bonus = Math.min(G.streak, 10) * 5;
-  G.score += 100 + bonus;
+  G.score += base + bonus;
   G.effects.push({ x: p.x, y: p.y, t: 0, type: 'land' });
-  toast(p.cs + ' коснулся полосы. +' + (100 + bonus) + ' очков', 'ok');
+  toast(p.cs + ' коснулся полосы. +' + (base + bonus) + ' очков', 'ok');
   chime();
   if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate([40, 50, 40]);
   if (G.landed % 5 === 0) {
     G.score += 250;
     toast('Отличная смена! Бонус +250', 'ok');
   }
-  // анимация пробега по полосе
   p.state = 'rolling';
   p.flare = 0.7;
   p.targetAlt = 0;
   p.targetSpd = 0;
-  p.hdg = RWY.hdg;
-  p.y = RWY.y;
+  p.hdg = p.rwy.hdg;
+  p.y = p.rwy.y;
 }
 
 function goAround(p) {
@@ -277,14 +295,13 @@ function goAround(p) {
   miss(p.cs + ' ушёл на второй круг');
 }
 
+// уход с радара — только статистика, жизни не снимаем
 function miss(text) {
   G.missed++;
-  G.lives--;
   G.streak = 0;
   if (G.tut && !G.tut.done) G.tut.step = 0;
-  toast(text + ' — минус жизнь', 'bad');
-  beep(200, 0.3, 'sawtooth', 0.07);
-  if (G.lives <= 0) gameOver('Слишком много пропущенных рейсов');
+  toast(text, 'bad');
+  beep(200, 0.25, 'sawtooth', 0.05);
 }
 
 function removePlane(p) {
@@ -329,14 +346,15 @@ function update(dt) {
 
   for (const p of G.planes) {
     if (p.state === 'rolling') {
-      p.hdg = RWY.hdg;
-      p.y = RWY.y;
+      const r = p.rwy || rwyFor(p);
+      p.hdg = r.hdg;
+      p.y = r.y;
       p.spd = Math.max(0, p.spd - 60 * dt);
       p.x += p.spd * PX_PER_KT * dt;
       if (p.flare) p.flare = Math.max(0, p.flare - dt * 1.2);
       if (p.spd > 25 && Math.random() < dt * 14) {
         G.effects.push({
-          x: p.x - 10, y: RWY.y + (Math.random() * 6 - 3),
+          x: p.x - 10, y: r.y + (Math.random() * 6 - 3),
           vx: -15 - Math.random() * 25, vy: -5 - Math.random() * 10,
           t: 0, life: 1.1, size: 2 + Math.random() * 2.5, smoke: true,
         });
@@ -352,15 +370,15 @@ function update(dt) {
       p.hdg = norm(p.hdg + clamp(d, -step, step));
       if (Math.hypot(p.vec.x - p.x, p.vec.y - p.y) < 15) p.vec = null;
     } else if (p.state === 'landing') {
-      // глиссада: цель снижения привязана к расстоянию до точки касания
-      const td = { x: RWY.x1 + 40, y: RWY.y };
+      const r = p.rwy || rwyFor(p);
+      const td = { x: r.x1 + 40, y: r.y };
       const want = angTo(p, td);
       const d = angDiff(want, p.hdg);
       const step = 70 * dt;
       p.hdg = norm(p.hdg + clamp(d, -step, step));
       p.targetSpd = 150;
-      const dist = Math.max(0, td.x - p.x);
-      p.targetAlt = dist * glideFtPerPx();
+      // не взлетаем к глиссаде: если ниже — ждём, пока глиссада снизится до нас
+      p.targetAlt = Math.min(Math.max(0, td.x - p.x) * glideFtPerPx(), p.alt);
     }
 
     const vertRate = p.state === 'landing' ? LAND_DESCENT : CLIMB_RATE;
@@ -372,11 +390,12 @@ function update(dt) {
     p.y += Math.sin(rad) * p.spd * PX_PER_KT * dt;
 
     if (p.state === 'landing') {
+      const r = p.rwy || rwyFor(p);
       if (p.alt <= 0) {
         p.alt = 0;
-        if (p.x >= RWY.x1 - 20 && p.x <= RWY.x2 + 20) landSuccess(p);
+        if (p.x >= r.x1 - 20 && p.x <= r.x2 + 20) landSuccess(p);
         else goAround(p);
-      } else if (p.x > RWY.x2 + 120) {
+      } else if (p.x > r.x2 + 120) {
         goAround(p);
       }
     }
@@ -446,45 +465,48 @@ function drawGrid() {
 }
 
 function drawRunway() {
-  const { x1, x2, y } = RWY;
-  ctx.fillStyle = '#1a1a1a';
-  ctx.fillRect(x1 - 8, y - 7, (x2 - x1) + 16, 14);
-  ctx.strokeStyle = '#cfcfcf';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x1 - 8, y - 7, (x2 - x1) + 16, 14);
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-  ctx.setLineDash([8, 6]);
-  ctx.beginPath();
-  ctx.moveTo(x1, y);
-  ctx.lineTo(x2, y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = '#cfcfcf';
-  for (let i = 0; i < 6; i++) {
-    ctx.fillRect(x1 + 2 + i * 5, y - 5, 2, 10);
-    ctx.fillRect(x2 - 4 - i * 5, y - 5, 2, 10);
+  for (const r of RWYS) {
+    const { x1, x2, y } = r;
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(x1 - 8, y - 7, (x2 - x1) + 16, 14);
+    ctx.strokeStyle = '#cfcfcf';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x1 - 8, y - 7, (x2 - x1) + 16, 14);
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y);
+    ctx.lineTo(x2, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#cfcfcf';
+    for (let i = 0; i < 6; i++) {
+      ctx.fillRect(x1 + 2 + i * 5, y - 5, 2, 10);
+      ctx.fillRect(x2 - 4 - i * 5, y - 5, 2, 10);
+    }
+    // коридор захода (продолжение оси на запад) со стрелкой
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.moveTo(20, y);
+    ctx.lineTo(x1, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(x1 - 14, y - 5);
+    ctx.lineTo(x1 - 2, y);
+    ctx.lineTo(x1 - 14, y + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(200,255,215,0.8)';
+    ctx.font = '11px monospace';
+    ctx.fillText('RWY ' + r.name, x1 - 8, y - 14);
+    ctx.fillText('► на восток', x2 + 12, y + 4);
   }
-  // продолжение осевой линии на запад — визуальный коридор захода
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.setLineDash([10, 8]);
-  ctx.beginPath();
-  ctx.moveTo(20, y);
-  ctx.lineTo(x1, y);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath();
-  ctx.moveTo(x1 - 14, y - 5);
-  ctx.lineTo(x1 - 2, y);
-  ctx.lineTo(x1 - 14, y + 5);
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
   ctx.font = '10px monospace';
-  ctx.fillText('заход', 24, y - 8);
-  ctx.fillStyle = 'rgba(200,255,215,0.8)';
-  ctx.font = '11px monospace';
-  ctx.fillText('RWY 09', x1 - 8, y - 14);
-  ctx.fillText('► посадка на восток', x2 + 12, y + 4);
+  ctx.fillText('заход', 24, RWYS[0].y - 8);
 }
 
 function planeConflict(id) {
@@ -495,32 +517,67 @@ function planeConflict(id) {
   return false;
 }
 
-// минималистичный силуэт самолёта (нос смотрит в +x)
-function planePath(s) {
+// минималистичные силуэты по типам (нос в +x)
+function planePath(s, type) {
   ctx.beginPath();
-  ctx.moveTo(12 * s, 0);
-  ctx.lineTo(3 * s, -1.7 * s);
-  ctx.lineTo(-3 * s, -8 * s);
-  ctx.lineTo(-5.5 * s, -8 * s);
-  ctx.lineTo(-3 * s, -1.7 * s);
-  ctx.lineTo(-8 * s, -4.5 * s);
-  ctx.lineTo(-9.5 * s, -4.5 * s);
-  ctx.lineTo(-6.5 * s, 0);
-  ctx.lineTo(-9.5 * s, 4.5 * s);
-  ctx.lineTo(-8 * s, 4.5 * s);
-  ctx.lineTo(-3 * s, 1.7 * s);
-  ctx.lineTo(-5.5 * s, 8 * s);
-  ctx.lineTo(-3 * s, 8 * s);
-  ctx.lineTo(3 * s, 1.7 * s);
-  ctx.closePath();
+  if (type === 'mil') {
+    // истребитель: острое дельтовидное крыло
+    ctx.moveTo(13 * s, 0);
+    ctx.lineTo(-3 * s, -2 * s);
+    ctx.lineTo(-9 * s, -9 * s);
+    ctx.lineTo(-6.5 * s, 0);
+    ctx.lineTo(-9 * s, 9 * s);
+    ctx.lineTo(-3 * s, 2 * s);
+    ctx.closePath();
+  } else if (type === 'cargo') {
+    // грузовой: широкий прямое крыло, коробчатый фюзеляж
+    ctx.moveTo(12 * s, 0);
+    ctx.lineTo(8 * s, -2 * s);
+    ctx.lineTo(2 * s, -2 * s);
+    ctx.lineTo(2 * s, -9 * s);
+    ctx.lineTo(-1 * s, -9 * s);
+    ctx.lineTo(-1 * s, -2 * s);
+    ctx.lineTo(-8 * s, -2 * s);
+    ctx.lineTo(-10 * s, -5 * s);
+    ctx.lineTo(-11 * s, -5 * s);
+    ctx.lineTo(-9 * s, -2 * s);
+    ctx.lineTo(-9 * s, 2 * s);
+    ctx.lineTo(-11 * s, 5 * s);
+    ctx.lineTo(-10 * s, 5 * s);
+    ctx.lineTo(-8 * s, 2 * s);
+    ctx.lineTo(-1 * s, 2 * s);
+    ctx.lineTo(-1 * s, 9 * s);
+    ctx.lineTo(2 * s, 9 * s);
+    ctx.lineTo(2 * s, 2 * s);
+    ctx.lineTo(8 * s, 2 * s);
+    ctx.closePath();
+  } else {
+    // пассажирский лайнер: стреловидные крылья + оперение
+    ctx.moveTo(12 * s, 0);
+    ctx.lineTo(3 * s, -1.7 * s);
+    ctx.lineTo(-3 * s, -8 * s);
+    ctx.lineTo(-5.5 * s, -8 * s);
+    ctx.lineTo(-3 * s, -1.7 * s);
+    ctx.lineTo(-8 * s, -4.5 * s);
+    ctx.lineTo(-9.5 * s, -4.5 * s);
+    ctx.lineTo(-6.5 * s, 0);
+    ctx.lineTo(-9.5 * s, 4.5 * s);
+    ctx.lineTo(-8 * s, 4.5 * s);
+    ctx.lineTo(-3 * s, 1.7 * s);
+    ctx.lineTo(-5.5 * s, 8 * s);
+    ctx.lineTo(-3 * s, 8 * s);
+    ctx.lineTo(3 * s, 1.7 * s);
+    ctx.closePath();
+  }
 }
 
 function drawPlane(p) {
   const isSel = G.selected === p.id;
   const inConflict = planeConflict(p.id);
   const blink = inConflict && Math.floor(G.time * 4) % 2 === 0;
+  const T = TYPES[p.type];
 
-  let color = '#3aff6e';
+  let color = T.color;
   if (p.state === 'landing') color = '#ffd23a';
   if (p.state === 'rolling') color = '#b8ffc9';
   if (inConflict) color = blink ? '#ff2020' : '#ff8080';
@@ -539,12 +596,12 @@ function drawPlane(p) {
     ctx.stroke();
   }
 
-  if (p.state === 'landing') {
+  if (p.state === 'landing' && p.rwy) {
     ctx.strokeStyle = 'rgba(255,210,58,0.35)';
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
-    ctx.lineTo(RWY.x1 + 50, RWY.y);
+    ctx.lineTo(p.rwy.x1 + 40, p.rwy.y);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -552,28 +609,28 @@ function drawPlane(p) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.hdg * Math.PI / 180);
-  if (p.flare) ctx.rotate(-p.flare * 0.15); // задирание носа при касании
+  if (p.flare) ctx.rotate(-p.flare * 0.15);
   ctx.fillStyle = color;
-  planePath(1);
+  planePath(T.scale, p.type);
   ctx.fill();
   ctx.restore();
 
   if (isSel) {
     ctx.strokeStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 12 + 6 * T.scale, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   ctx.font = '10px monospace';
   ctx.fillStyle = color;
   const fl = Math.round(p.alt / 100);
-  const line1 = p.cs;
+  const line1 = p.cs + (p.type === 'mil' ? ' ⚔' : p.type === 'cargo' ? ' 📦' : '');
   const line2 = isSel
     ? 'FL' + fl + '→' + Math.round(p.targetAlt / 100) + ' ' + Math.round(p.spd) + '→' + Math.round(p.targetSpd) + 'kt'
     : 'FL' + fl + ' ' + Math.round(p.spd) + 'kt';
-  ctx.fillText(line1, p.x + 15, p.y - 8);
-  ctx.fillText(line2, p.x + 15, p.y + 3);
+  ctx.fillText(line1, p.x + 16, p.y - 8);
+  ctx.fillText(line2, p.x + 16, p.y + 3);
 }
 
 function drawEffects() {
@@ -624,25 +681,26 @@ function wrapText(text, maxChars) {
 function drawSelBox() {
   const p = selectedPlane();
   if (!p || G.state !== 'playing') return;
-  const bw = 210, bh = 108, bx = W - bw - 8, by = 8;
+  const r = rwyFor(p);
+  const bw = 216, bh = 108, bx = W - bw - 8, by = 8;
   ctx.fillStyle = 'rgba(4, 20, 10, 0.85)';
   ctx.fillRect(bx, by, bw, bh);
   ctx.strokeStyle = '#2c7a45';
   ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
   ctx.font = '11px monospace';
   ctx.fillStyle = '#ffe9a8';
-  ctx.fillText(p.cs + ' · RWY 09: заход слева ►', bx + 8, by + 15);
+  ctx.fillText(p.cs + ' · RWY ' + r.name + ': заход слева ►', bx + 8, by + 15);
   const dAlt = Math.round(p.targetAlt - p.alt);
   ctx.fillStyle = '#c8ffd8';
   ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) +
     ' (' + (dAlt < 0 ? '−' : dAlt > 0 ? '+' : '±') + Math.abs(dAlt) + ' фт)  ' +
     Math.round(p.spd) + '→' + Math.round(p.targetSpd) + ' узл', bx + 8, by + 30);
   const checks = [
-    ['курс на восток ►', Math.abs(angDiff(p.hdg, RWY.hdg)) <= 30],
-    ['на оси полосы', Math.abs(p.y - RWY.y) <= 40],
+    ['курс на восток ►', Math.abs(angDiff(p.hdg, r.hdg)) <= 30],
+    ['на оси RWY ' + r.name, Math.abs(p.y - r.y) <= 40],
     ['высота ≤ 3500 фт', p.alt <= 3500],
     ['скорость ≤ 210 узл', p.spd <= 210],
-    ['удаление до полосы', p.x <= RWY.x1 + 20 && p.x >= RWY.x1 - 600],
+    ['удаление до полосы', p.x <= r.x1 + 20 && p.x >= r.x1 - 600],
   ];
   checks.forEach((c, i) => {
     ctx.fillStyle = c[1] ? '#5eff8a' : '#ff6b6b';
@@ -668,7 +726,7 @@ function drawTutorial() {
   ctx.textAlign = 'left';
   if (G.tut.step === 0 && G.planes[0]) {
     const p = G.planes[0];
-    const r = 18 + Math.sin(G.time * 5) * 4;
+    const r = 14 + 8 * TYPES[p.type].scale + Math.sin(G.time * 5) * 4;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
@@ -693,8 +751,8 @@ function drawHUD() {
   const items = [
     ['СЧЁТ: ', G.score, 10, '#5eff8a'],
     ['ПОСАЖЕНО: ', G.landed, 120, '#5eff8a'],
-    ['ПРОПУЩЕНО: ', G.missed, 250, '#5eff8a'],
-    ['ЖИЗНИ: ', G.lives > 0 ? '♥'.repeat(G.lives) : '—', 380, G.lives <= 1 ? '#ff5a5a' : '#5eff8a'],
+    ['МИМО (не наказ.): ', G.missed, 250, '#8fa8ff'],
+    ['СЕРИЯ: ', G.streak, 400, '#ffd23a'],
     ['ВРЕМЯ: ', fmtTime(G.time), 480, '#5eff8a'],
     ['УРОВЕНЬ: ', G.level, 580, '#5eff8a'],
     ['БОРТОВ: ', G.planes.length, 680, '#5eff8a'],
@@ -756,10 +814,11 @@ function drawPanel() {
   const p = selectedPlane();
   ctx.font = '13px monospace';
   ctx.fillStyle = '#ffe9a8';
+  const typeName = p ? (p.type === 'pax' ? 'пассажирский' : p.type === 'cargo' ? 'грузовой' : 'военный') : '';
   const selText = p
-    ? p.cs + ' — высота ' + p.alt + ' фт (цель FL' + Math.round(p.targetAlt / 100) + '), ' +
+    ? p.cs + ' (' + typeName + ') — высота ' + p.alt + ' фт (цель FL' + Math.round(p.targetAlt / 100) + '), ' +
       Math.round(p.spd) + ' узл (цель ' + Math.round(p.targetSpd) + '), состояние: ' +
-      (p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'на посадке' : p.state === 'rolling' ? 'пробегает по полосе' : 'уходит')
+      (p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'на посадке на RWY ' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробегает по полосе' : 'уходит')
     : 'Кликни по самолёту на радаре, чтобы выбрать его';
   ctx.fillText(selText, 10, PANEL_Y + 20);
 
@@ -778,8 +837,8 @@ function drawPanel() {
 
   ctx.fillStyle = '#6fae83';
   ctx.font = '11px monospace';
-  ctx.fillText('Клик по борту — выбрать · клик по радару — вектор на точку · W/S — высота ±1000 · A/D — скорость ±10 · L — посадка · 1–9 — выбор борта', 10, PANEL_Y + 116);
-  ctx.fillText('Цель: посадить на RWY 09 (заход с запада, курс на восток, ≤3500 фт, ≤210 узл). Столкновение — конец игры, пропуск — минус жизнь. P — пауза, R — заново, M — звук.', 10, PANEL_Y + 134);
+  ctx.fillText('Клик по борту — выбрать · клик по радару — вектор · W/S — высота ±1000 · A/D — скорость ±10 · L — посадка · 1–9 — выбор. Полосы RWY 09L/09R: заход с запада ► на восток, ≤3500 фт, ≤210 узл.', 10, PANEL_Y + 116);
+  ctx.fillText('Столкновение — конец игры. Улетевший без посадки борт — просто в статистике «МИМО», без штрафа. P — пауза, R — заново, M — звук. Типы: голубой лайнер, янтарный грузовик, хаки истребитель.', 10, PANEL_Y + 134);
 }
 
 function centerText(lines, y0, lineH, size, color) {
@@ -793,16 +852,17 @@ function centerText(lines, y0, lineH, size, color) {
 function drawMenu() {
   ctx.fillStyle = 'rgba(2, 6, 2, 0.82)';
   ctx.fillRect(0, 0, W, RH);
-  centerText(['АВИАДИСПЕТЧЕР', 'симулятор управления воздушным движением'], 150, 34, 40, '#5eff8a');
+  centerText(['АВИАДИСПЕТЧЕР', 'симулятор управления воздушным движением'], 140, 34, 40, '#5eff8a');
   centerText([
-    'Сажай прилетающие борта на полосу RWY 09 (подход с запада, курс на восток).',
+    'Сажай прилетающие борта на полосы RWY 09L / 09R (подход с запада, курс на восток ►).',
+    'Типы: голубой пассажирский лайнер, янтарный грузовик, хаки военный истребитель (быстрее, дороже).',
     'Выбирай самолёт кликом, задавай курс кликом по радару, высоту и скорость — клавишами W/S и A/D.',
     'К посадке: на оси полосы, курс на восток, высота ≤ 3500 футов, скорость ≤ 210 узлов.',
-    'Не допускай столкновений (дистанция < 28 и разница высот < 1000 футов).',
+    'Столкновение — конец игры. Улетевший борт — без штрафа, только в статистике.',
     '',
     'КЛИКНИ ПО РАДАРУ, ЧТОБЫ НАЧАТЬ СМЕНУ',
     '(при первом запуске начнётся обучение; кнопка «ОБУЧЕНИЕ» — внизу)',
-  ], 260, 24, 14, '#c8ffd8');
+  ], 250, 24, 14, '#c8ffd8');
 }
 
 function drawPause() {
@@ -818,7 +878,7 @@ function drawOver() {
   const reasonLines = wrapText(G.overReason, 52);
   centerText(reasonLines, 205, 20, 14, '#ffb0b0');
   centerText([
-    'Счёт: ' + G.score + '   Посажено: ' + G.landed + '   Пропущено: ' + G.missed,
+    'Счёт: ' + G.score + '   Посажено: ' + G.landed + '   Мимо: ' + G.missed,
     'Рекорд: ' + G.best,
     '',
     'R или кнопка «ЗАНОВО» внизу — новая смена',
@@ -882,7 +942,8 @@ canvas.addEventListener('click', ev => {
   const rp = { x: pos.x, y: pos.y - HUD_H };
   let hit = null;
   for (const p of G.planes) {
-    if (Math.hypot(p.x - rp.x, p.y - rp.y) < 16) { hit = p; break; }
+    const hr = 12 + 6 * TYPES[p.type].scale;
+    if (Math.hypot(p.x - rp.x, p.y - rp.y) < hr) { hit = p; break; }
   }
   if (hit) {
     G.selected = hit.id;
