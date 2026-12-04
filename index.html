@@ -162,14 +162,17 @@ function tutSpawnConflict() {
   G.selected = p.id;
   spawnPlane();
   const q = G.planes[G.planes.length - 1];
-  q.x = p.x + 36; q.y = p.y; q.alt = q.targetAlt = p.alt; q.hdg = p.hdg; q.spd = q.targetSpd = p.spd;
-  q.vec = { x: p.x + 320, y: q.y };
-  p.vec = { x: Math.max(30, p.x - 250), y: p.y };   // разводим, чтобы не столкнулись в демо
+  q.x = p.x + 36; q.y = p.y; q.alt = q.targetAlt = p.alt; q.hdg = p.hdg;
+  p.spd = p.targetSpd = 0; q.spd = q.targetSpd = 0; p.vec = null; q.vec = null;   // зависают рядом — конфликт
 }
 function tutSpawnSOS() {
+  for (const z of G.planes) if (!z.emergency && z.state === 'inbound') { z.spd = z.targetSpd = 200; z.targetAlt = 9000; z.vec = { x: W + 400, y: z.y }; }
   spawnPlane();
   const q = G.planes[G.planes.length - 1];
-  if (q) { q.emergency = true; q.emReason = 'теракт на борту'; q.emT = 60; q.faulty = false; q.x = 60; q.y = 80; q.hdg = 90; q.alt = q.targetAlt = 6000; }
+  const r = RWYS[2];
+  if (q) { q.emergency = true; q.emReason = 'теракт на борту'; q.emT = 60; q.faulty = false;
+    q.x = r.x1 - 220; q.y = r.y; q.hdg = 0; q.alt = q.targetAlt = 6000; q.spd = q.targetSpd = 200; q.vec = null; }
+  G.selected = q.id;
 }
 
 function rwyFor(p) {
@@ -200,7 +203,8 @@ const TUT_STEPS = [
   { text: 'Шаг 9/12 — ПАНЕЛЬ СПРАВА: все 5 галочек готовности зелёные ✓ — тогда можно выпускать шасси', done: () => { const p = selectedPlane(); return !!p && allChecksGreen(p); } },
   { text: 'Шаг 10/12 — «ПОСАДКА»: допуск — борт сам снижается по глиссаде и садится на полосу', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
   { text: 'Шаг 11/12 — СИГНАЛ ⚠ КОНФЛИКТ: красное мигание — разведите борта высотой, скоростью или вектором!', enter: tutSpawnConflict, done: () => G.conflicts.size > 0 },
-  { text: 'Шаг 12/12 — СИГНАЛ 🚨 SOS: экстренный борт — первым на 09E, даётся 60 с! Провал — крушение или истребители (−200)', enter: tutSpawnSOS, done: () => false, timed: true, secs: 7 },
+  { text: 'Шаг 12/12 — 🚨 SOS (теракт!): ведите на красную 09E и нажмите «ПОСАДКА» — 60 с; провал: крушение или истребители (−200)', enter: tutSpawnSOS,
+    done: () => { const q = G.planes.find(x => x.emergency); return !q || q.state !== 'inbound'; } },
 ];
 
 function reset() {
@@ -480,7 +484,7 @@ function update(dt) {
         continue;
       }
     }
-    if (p.emergency && p.state === 'inbound' && !p.crashing) {
+    if (p.emergency && p.state === 'inbound' && !p.crashing && !(G.tut && !G.tut.done)) {   // в обучении таймер на паузе
       p.emT -= dt;
       if (p.emT <= 0) resolveEmergency(p);
     }
