@@ -88,10 +88,18 @@ const TUT_KEY = 'atc_tut_done_m';
 
 // типы ВС: силуэт, размер, цвет, скорости, очки, позывные
 const TYPES = {
-  light: { scale: 0.70, color: '#ff7b7b', spdMin: 90,  spdMax: 140, score: 80,  prefixes: ['RA', 'RF', 'YL'] },
-  pax:   { scale: 1.35, color: '#8fd0ff', spdMin: 150, spdMax: 200, score: 100, prefixes: ['AFL', 'S7', 'UTA', 'VKO', 'SVO'] },
-  cargo: { scale: 1.25, color: '#ffb347', spdMin: 140, spdMax: 190, score: 120, prefixes: ['ABW', 'VDA', 'CGO'] },
-  mil:   { scale: 0.95, color: '#c8d6b0', spdMin: 220, spdMax: 300, score: 150, prefixes: ['VVS'] },
+  light: { scale: 0.70, color: '#ff7b7b', spdMin: 90,  spdMax: 140, score: 80,  prefixes: ['RA', 'RF', 'YL'],
+           models: [{ name: 'Cessna 172', scale: 0.70, shape: 'cessna' }] },
+  pax:   { scale: 1.35, color: '#8fd0ff', spdMin: 150, spdMax: 200, score: 100, prefixes: ['AFL', 'S7', 'UTA', 'VKO', 'SVO'],
+           models: [{ name: 'Airbus A320', scale: 1.35, shape: 'a320' }, { name: 'Airbus A380', scale: 1.55, shape: 'a320' }] },
+  cargo: { scale: 1.25, color: '#ffb347', spdMin: 140, spdMax: 190, score: 120, prefixes: ['ABW', 'VDA', 'CGO'],
+           models: [{ name: 'Boeing 747-8F', scale: 1.25, shape: 'b747' }, { name: 'An-124 Ruslan', scale: 1.30, shape: 'an124' }] },
+  mil:   { scale: 0.95, color: '#c8d6b0', spdMin: 220, spdMax: 300, score: 150, prefixes: ['VVS'],
+           models: [
+             { name: 'Eurofighter Typhoon', scale: 0.95, shape: 'typhoon' },
+             { name: 'Mirage 2000', scale: 1.00, shape: 'mirage' },
+             { name: 'Saab Gripen', scale: 0.80, shape: 'gripen' },
+           ] },
 };
 
 const G = {
@@ -148,7 +156,8 @@ function toast(text, cls) {
 }
 
 function rwyFor(p) {
-  return Math.abs(p.y - RWYS[0].y) <= Math.abs(p.y - RWYS[1].y) ? RWYS[0] : RWYS[1];
+  // военные — только на нижнюю полосу 09R, гражданские — только на 09L
+  return p.type === 'mil' ? RWYS[1] : RWYS[0];
 }
 
 function tutUsed(k) { return !!(G.tut && G.tut.used && G.tut.used[k]); }
@@ -236,6 +245,7 @@ function spawnPlane() {
   const roll = Math.random();
   const type = roll < 0.40 ? 'pax' : roll < 0.60 ? 'cargo' : roll < 0.80 ? 'mil' : 'light';
   const T = TYPES[type];
+  const model = T.models[Math.floor(Math.random() * T.models.length)];
 
   const hdg = norm(angTo({ x, y }, AIRPORT) + (Math.random() * 40 - 20));
   const alt = Math.round((6000 + Math.random() * 8000) / 1000) * 1000;
@@ -245,6 +255,9 @@ function spawnPlane() {
   G.planes.push({
     id: G.nextId++,
     cs, type,
+    model: model.name,
+    shape: model.shape,
+    scale: model.scale,
     x, y, hdg,
     alt, targetAlt: alt,
     spd, targetSpd: spd,
@@ -539,6 +552,8 @@ function drawRunway() {
     ctx.font = '10px monospace';
     ctx.fillText('RWY ' + r.name, x1 - 6, y - 12);
     ctx.fillText('►', x2 + 7, y + 3);
+    ctx.fillStyle = 'rgba(200,255,215,0.45)';
+    ctx.fillText(r === RWYS[1] ? 'воен.' : 'гражд.', x1 - 6, y + 19);
   }
   ctx.fillStyle = 'rgba(255,255,255,0.4)';
   ctx.font = '9px monospace';
@@ -554,9 +569,164 @@ function planeConflict(id) {
 }
 
 // правдоподобные силуэты ВС сверху (нос в +x), s — масштаб
-function planePath(s, type) {
+function planePath(s, shape) {
   ctx.beginPath();
-  if (type === 'light') {
+  if (shape === 'cessna') {
+    // Cessna 172: высокое прямое крыло, винт спереди
+    ctx.moveTo(11 * s, 0);
+    ctx.lineTo(8 * s, -1.5 * s);
+    ctx.lineTo(0, -1.4 * s);
+    ctx.lineTo(0, -7.5 * s);
+    ctx.lineTo(-2 * s, -7.5 * s);
+    ctx.lineTo(-2 * s, -1.4 * s);
+    ctx.lineTo(-6 * s, -1.2 * s);
+    ctx.lineTo(-8.5 * s, -3.5 * s);
+    ctx.lineTo(-9.3 * s, -3.5 * s);
+    ctx.lineTo(-7.5 * s, -1 * s);
+    ctx.lineTo(-9 * s, 0);
+    ctx.lineTo(-7.5 * s, 1 * s);
+    ctx.lineTo(-9.3 * s, 3.5 * s);
+    ctx.lineTo(-8.5 * s, 3.5 * s);
+    ctx.lineTo(-6 * s, 1.2 * s);
+    ctx.lineTo(-2 * s, 1.4 * s);
+    ctx.lineTo(-2 * s, 7.5 * s);
+    ctx.lineTo(0, 7.5 * s);
+    ctx.lineTo(0, 1.4 * s);
+    ctx.lineTo(8 * s, 1.5 * s);
+    ctx.closePath();
+  } else if (shape === 'b747') {
+    // Boeing 747: горб в носу, стреловидные крылья, 4 двигателя
+    ctx.moveTo(15 * s, 0);
+    ctx.lineTo(13 * s, -1.6 * s);
+    ctx.lineTo(10.5 * s, -3.4 * s);
+    ctx.lineTo(9 * s, -3.4 * s);
+    ctx.lineTo(8 * s, -1.6 * s);
+    ctx.lineTo(2 * s, -1.4 * s);
+    ctx.lineTo(-2.5 * s, -8.5 * s);
+    ctx.lineTo(-5.5 * s, -8.5 * s);
+    ctx.lineTo(-4.5 * s, -1.2 * s);
+    ctx.lineTo(-8 * s, -1.1 * s);
+    ctx.lineTo(-10 * s, -4.8 * s);
+    ctx.lineTo(-11.8 * s, -4.8 * s);
+    ctx.lineTo(-10.2 * s, -0.9 * s);
+    ctx.lineTo(-12 * s, 0);
+    ctx.lineTo(-10.2 * s, 0.9 * s);
+    ctx.lineTo(-11.8 * s, 4.8 * s);
+    ctx.lineTo(-10 * s, 4.8 * s);
+    ctx.lineTo(-8 * s, 1.1 * s);
+    ctx.lineTo(-4.5 * s, 1.2 * s);
+    ctx.lineTo(-5.5 * s, 8.5 * s);
+    ctx.lineTo(-2.5 * s, 8.5 * s);
+    ctx.lineTo(2 * s, 1.4 * s);
+    ctx.lineTo(8 * s, 1.6 * s);
+    ctx.lineTo(9 * s, 3.4 * s);
+    ctx.lineTo(10.5 * s, 3.4 * s);
+    ctx.lineTo(13 * s, 1.6 * s);
+    ctx.closePath();
+  } else if (shape === 'an124') {
+    // Ан-124: широкий коробчатый фюзеляж, прямое высокое крыло, T-оперение
+    ctx.moveTo(13 * s, 0);
+    ctx.lineTo(9 * s, -2.6 * s);
+    ctx.lineTo(1 * s, -2.4 * s);
+    ctx.lineTo(1 * s, -9 * s);
+    ctx.lineTo(-2 * s, -9 * s);
+    ctx.lineTo(-2 * s, -2.4 * s);
+    ctx.lineTo(-8 * s, -2.4 * s);
+    ctx.lineTo(-11 * s, -5.5 * s);
+    ctx.lineTo(-12 * s, -5.5 * s);
+    ctx.lineTo(-10 * s, -2.2 * s);
+    ctx.lineTo(-12.5 * s, 0);
+    ctx.lineTo(-10 * s, 2.2 * s);
+    ctx.lineTo(-12 * s, 5.5 * s);
+    ctx.lineTo(-11 * s, 5.5 * s);
+    ctx.lineTo(-8 * s, 2.4 * s);
+    ctx.lineTo(-2 * s, 2.4 * s);
+    ctx.lineTo(-2 * s, 9 * s);
+    ctx.lineTo(1 * s, 9 * s);
+    ctx.lineTo(1 * s, 2.4 * s);
+    ctx.lineTo(9 * s, 2.6 * s);
+    ctx.closePath();
+  } else if (shape === 'typhoon') {
+    // Eurofighter Typhoon: дельта + канарды
+    ctx.moveTo(14 * s, 0);
+    ctx.lineTo(8 * s, -1.1 * s);
+    ctx.lineTo(10 * s, -4.6 * s);
+    ctx.lineTo(11.4 * s, -4.6 * s);
+    ctx.lineTo(8.4 * s, -1.1 * s);
+    ctx.lineTo(2 * s, -1.2 * s);
+    ctx.lineTo(-5.5 * s, -8.5 * s);
+    ctx.lineTo(-8 * s, -8.5 * s);
+    ctx.lineTo(-6.8 * s, -1.1 * s);
+    ctx.lineTo(-9.5 * s, -1 * s);
+    ctx.lineTo(-11 * s, -3.6 * s);
+    ctx.lineTo(-12 * s, -3.6 * s);
+    ctx.lineTo(-10.3 * s, -0.7 * s);
+    ctx.lineTo(-12 * s, 0);
+    ctx.lineTo(-10.3 * s, 0.7 * s);
+    ctx.lineTo(-12 * s, 3.6 * s);
+    ctx.lineTo(-11 * s, 3.6 * s);
+    ctx.lineTo(-9.5 * s, 1 * s);
+    ctx.lineTo(-6.8 * s, 1.1 * s);
+    ctx.lineTo(-8 * s, 8.5 * s);
+    ctx.lineTo(-5.5 * s, 8.5 * s);
+    ctx.lineTo(2 * s, 1.2 * s);
+    ctx.lineTo(8.4 * s, 1.1 * s);
+    ctx.lineTo(11.4 * s, 4.6 * s);
+    ctx.lineTo(10 * s, 4.6 * s);
+    ctx.lineTo(8 * s, 1.1 * s);
+    ctx.closePath();
+  } else if (shape === 'mirage') {
+    // Mirage 2000: чистая дельта без канардов
+    ctx.moveTo(15 * s, 0);
+    ctx.lineTo(4 * s, -1.2 * s);
+    ctx.lineTo(-7 * s, -9 * s);
+    ctx.lineTo(-9.5 * s, -9 * s);
+    ctx.lineTo(-8 * s, -1.1 * s);
+    ctx.lineTo(-10 * s, -1 * s);
+    ctx.lineTo(-11.5 * s, -3.8 * s);
+    ctx.lineTo(-12.5 * s, -3.8 * s);
+    ctx.lineTo(-10.8 * s, -0.7 * s);
+    ctx.lineTo(-12.5 * s, 0);
+    ctx.lineTo(-10.8 * s, 0.7 * s);
+    ctx.lineTo(-12.5 * s, 3.8 * s);
+    ctx.lineTo(-11.5 * s, 3.8 * s);
+    ctx.lineTo(-10 * s, 1 * s);
+    ctx.lineTo(-8 * s, 1.1 * s);
+    ctx.lineTo(-9.5 * s, 9 * s);
+    ctx.lineTo(-7 * s, 9 * s);
+    ctx.lineTo(4 * s, 1.2 * s);
+    ctx.closePath();
+  } else if (shape === 'gripen') {
+    // Saab Gripen: компактная дельта + канарды
+    ctx.moveTo(12 * s, 0);
+    ctx.lineTo(6 * s, -1 * s);
+    ctx.lineTo(8 * s, -4 * s);
+    ctx.lineTo(9.2 * s, -4 * s);
+    ctx.lineTo(6.6 * s, -1 * s);
+    ctx.lineTo(1 * s, -1.1 * s);
+    ctx.lineTo(-4.5 * s, -7 * s);
+    ctx.lineTo(-6.5 * s, -7 * s);
+    ctx.lineTo(-5.5 * s, -1 * s);
+    ctx.lineTo(-8 * s, -0.9 * s);
+    ctx.lineTo(-9.5 * s, -3 * s);
+    ctx.lineTo(-10.5 * s, -3 * s);
+    ctx.lineTo(-9 * s, -0.6 * s);
+    ctx.lineTo(-10.5 * s, 0);
+    ctx.lineTo(-9 * s, 0.6 * s);
+    ctx.lineTo(-10.5 * s, 3 * s);
+    ctx.lineTo(-9.5 * s, 3 * s);
+    ctx.lineTo(-8 * s, 0.9 * s);
+    ctx.lineTo(-5.5 * s, 1 * s);
+    ctx.lineTo(-6.5 * s, 7 * s);
+    ctx.lineTo(-4.5 * s, 7 * s);
+    ctx.lineTo(1 * s, 1.1 * s);
+    ctx.lineTo(6.6 * s, 1 * s);
+    ctx.lineTo(9.2 * s, 4 * s);
+    ctx.lineTo(8 * s, 4 * s);
+    ctx.lineTo(6 * s, 1 * s);
+    ctx.closePath();
+  } else if (shape === 'light') {
+    // лёгкий самолёт (Cessna-подобный): высокое прямое крыло, винт спереди
     ctx.moveTo(11 * s, 0);
     ctx.lineTo(8 * s, -1.5 * s);
     ctx.lineTo(0 * s, -1.4 * s);
@@ -578,7 +748,8 @@ function planePath(s, type) {
     ctx.lineTo(0 * s, 1.4 * s);
     ctx.lineTo(8 * s, 1.5 * s);
     ctx.closePath();
-  } else if (type === 'mil') {
+  } else if (shape === 'mil') {
+    // истребитель (F-16-подобный): острое крыло, наплывы, кили
     ctx.moveTo(14 * s, 0);
     ctx.lineTo(6 * s, -1 * s);
     ctx.lineTo(0 * s, -1 * s);
@@ -600,7 +771,8 @@ function planePath(s, type) {
     ctx.lineTo(0 * s, 1 * s);
     ctx.lineTo(6 * s, 1 * s);
     ctx.closePath();
-  } else if (type === 'cargo') {
+  } else if (shape === 'cargo') {
+    // грузовой (широкий фюзеляж, прямое высокое крыло, T-оперение)
     ctx.moveTo(13 * s, 0);
     ctx.lineTo(9 * s, -2.6 * s);
     ctx.lineTo(1 * s, -2.4 * s);
@@ -623,6 +795,7 @@ function planePath(s, type) {
     ctx.lineTo(9 * s, 2.6 * s);
     ctx.closePath();
   } else {
+    // пассажирский лайнер (A320/Airbus-подобный): длинный фюзеляж, стреловидные крылья, стабилизатор
     ctx.moveTo(15 * s, 0);
     ctx.lineTo(10 * s, -1.5 * s);
     ctx.lineTo(2 * s, -1.4 * s);
@@ -652,7 +825,8 @@ function drawPlane(p) {
   const inConflict = planeConflict(p.id);
   const blink = inConflict && Math.floor(G.time * 4) % 2 === 0;
   const T = TYPES[p.type];
-  const s = T.scale * 0.9;
+  const s = (p.scale || T.scale) * 0.9;
+  const shape = p.shape || p.type;
 
   let color = T.color;
   if (p.state === 'landing') color = '#ffd23a';
@@ -688,8 +862,43 @@ function drawPlane(p) {
   ctx.rotate(p.hdg * Math.PI / 180);
   if (p.flare) ctx.rotate(-p.flare * 0.15);
   ctx.fillStyle = color;
-  planePath(s, p.type);
+  planePath(s, shape);
   ctx.fill();
+  // детали по силуэту: винт у Cessna, двигатели у лайнера/грузовика, ракеты на законцовках у истребителей
+  if (shape === 'cessna' || shape === 'light') {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(12.5 * s, -3 * s);
+    ctx.lineTo(12.5 * s, 3 * s);
+    ctx.stroke();
+  } else if (shape === 'b747') {
+    ctx.beginPath();
+    ctx.arc(-2.2 * s, -5.2 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.arc(-2.2 * s, 5.2 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.arc(-4.6 * s, -6.6 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.arc(-4.6 * s, 6.6 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shape === 'an124' || shape === 'cargo') {
+    ctx.beginPath();
+    ctx.arc(-0.8 * s, -5.6 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.arc(-0.8 * s, 5.6 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.arc(-1.5 * s, -7.4 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.arc(-1.5 * s, 7.4 * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shape === 'typhoon' || shape === 'mirage' || shape === 'gripen' || shape === 'mil') {
+    const wt = shape === 'mirage' ? { x: -9.5, y: 9 } : shape === 'typhoon' ? { x: -8, y: 8.5 } : shape === 'gripen' ? { x: -6.5, y: 7 } : { x: -7.5, y: 7 };
+    ctx.beginPath();
+    ctx.arc(wt.x * s, -wt.y * s, 0.9 * s, 0, Math.PI * 2);
+    ctx.arc(wt.x * s, wt.y * s, 0.9 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // a320 / пассажирский: 2 двигателя под крыльями
+    ctx.beginPath();
+    ctx.arc(-0.5 * s, -4.6 * s, 1.3 * s, 0, Math.PI * 2);
+    ctx.arc(-0.5 * s, 4.6 * s, 1.3 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (p.type === 'light') {
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
@@ -713,7 +922,7 @@ function drawPlane(p) {
   if (isSel) {
     ctx.strokeStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 11 + 5 * T.scale, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 11 + 5 * (p.scale || T.scale), 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -816,7 +1025,7 @@ function drawTutorial() {
   ctx.textAlign = 'left';
   if (G.tut.step === 0 && G.planes[0]) {
     const p = G.planes[0];
-    const r = 12 + 7 * TYPES[p.type].scale + Math.sin(G.time * 5) * 4;
+    const r = 12 + 7 * (p.scale || TYPES[p.type].scale) + Math.sin(G.time * 5) * 4;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
@@ -899,7 +1108,7 @@ const BUTTON_DEFS = [
   { label: '+10 узл', action: () => cmdSpd(10), enabled: hasInboundSelection },
   { label: '−10 узл', action: () => cmdSpd(-10), enabled: hasInboundSelection },
   { label: 'ПОСАДКА', action: cmdLand, enabled: hasInboundSelection, accent: true },
-  { label: () => G.state === 'paused' ? '▶ ДАЛЬШЕ' : 'ПАУЗА', action: togglePause, enabled: () => G.state === 'playing' || G.state === 'paused' },
+  { label: () => G.state === 'paused' ? '► ДАЛЬШЕ' : 'ПАУЗА', action: togglePause, enabled: () => G.state === 'playing' || G.state === 'paused' },
   { label: 'ЗАНОВО', action: start, enabled: () => true },
   { label: () => muted ? 'ЗВУК выкл' : 'ЗВУК вкл', action: toggleMute, enabled: () => true },
   { label: 'ОБУЧЕНИЕ', action: startTutorial, enabled: () => G.state === 'menu' || G.state === 'over', accent: true },
@@ -927,7 +1136,7 @@ function drawPanel() {
   ctx.fillStyle = '#ffe9a8';
   if (p) {
     const typeName = { light: 'лёгкий', pax: 'лайнер', cargo: 'грузовик', mil: 'истребитель' }[p.type];
-    ctx.fillText(p.cs + ' (' + typeName + ') — ' + (p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'на посадке RWY' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробегает' : 'уходит'), 10, PANEL_Y + 16);
+    ctx.fillText(p.cs + (p.model ? ' · ' + p.model : '') + ' (' + typeName + ') — ' + (p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'на посадке RWY' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробегает' : 'уходит'), 10, PANEL_Y + 16);
     ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + '  ' + Math.round(p.spd) + '→' + Math.round(p.targetSpd) + ' узл', 10, PANEL_Y + 31);
   } else {
     ctx.fillText('Тапни по самолёту на радаре, чтобы выбрать', 10, PANEL_Y + 16);
@@ -950,10 +1159,9 @@ function drawPanel() {
   }
 
   ctx.fillStyle = '#6fae83';
-  ctx.font = '10px monospace';
-  ctx.fillText('RWY 09L/09R: заход слева ► на восток, ≤3500 фт, ≤210 узл.', 10, PANEL_Y + 212);
-  ctx.fillText('Столкновение — конец игры. Пролетевший мимо — без последствий.', 10, PANEL_Y + 226);
-  ctx.fillText('Типы: красный лёгкий · голубой лайнер · янтарный грузовик · хаки истребитель.', 10, PANEL_Y + 240);
+  ctx.font = '9px monospace';
+  const HELP_TEXT = 'Тап по борту — выбрать · тап по радару — вектор · кнопки: ▲▼ высота ±1000, ◀► скорость ±10, ПОСАДКА, ПАУЗА, ЗАНОВО, ЗВУК. Полосы: RWY 09L — гражданские, RWY 09R — военные; заход слева ► на восток, ≤3500 фт, ≤210 узл. Столкновение — конец игры, пролёт мимо — ничего. Модели: Cessna 172 · Airbus A320/A380 · Boeing 747-8F / An-124 · Typhoon / Mirage 2000 / Gripen.';
+  wrapText(HELP_TEXT, 70).slice(0, 7).forEach((ln, i) => ctx.fillText(ln, 10, PANEL_Y + 204 + i * 13));
 }
 
 function centerText(lines, y0, lineH, size, color) {
@@ -969,10 +1177,11 @@ function drawMenu() {
   ctx.fillRect(0, 0, VW, RH);
   centerText(['АВИАДИСПЕТЧЕР', 'симулятор ATC'], 110, 28, 26, '#5eff8a');
   centerText([
-    'Сажай борта на RWY 09L / 09R:',
-    'заход с запада слева, курс ► на восток,',
-    'высота ≤ 3500 фт, скорость ≤ 210 узл.',
-    'Типы: лёгкий / лайнер / грузовик / истребитель.',
+    'Сажай борта: RWY 09L — гражданские,',
+    'RWY 09R — военные. Заход слева ►',
+    'на восток, ≤3500 фт, ≤210 узл.',
+    'Модели: Cessna 172 · A320/A380 · 747-8F /',
+    'An-124 · Typhoon / Mirage 2000 / Gripen.',
     '',
     'Тапни по борту — выбрать,',
     'тапни по радару — вектор на точку,',
@@ -1066,7 +1275,7 @@ function handleTap(clientX, clientY) {
   const rp = { x: pos.x, y: pos.y - HUD_H };
   let hit = null;
   for (const p of G.planes) {
-    const hr = 11 + 6 * TYPES[p.type].scale;
+    const hr = 11 + 6 * (p.scale || TYPES[p.type].scale);
     if (Math.hypot(p.x - rp.x, p.y - rp.y) < hr) { hit = p; break; }
   }
   if (hit) {
