@@ -170,9 +170,11 @@ function resolveEmergency(p) {
     // УГОН: команды бесполезны, борт рвётся прочь — и СРАЗУ на глазах вылетают истребители
     p.hijacked = true;
     p.emT = 1e9;
-    p.targetSpd = 380;
-    p.targetAlt = 12000;
-    p.vec = { x: (p.x < AIRPORT.x ? -400 : VW + 400), y: p.y };
+    p.targetSpd = 240;
+    p.targetAlt = 8000;
+    p.hijackT = 0;
+    p.hijackSince = G.time;
+    p.vec = { x: 60 + Math.random() * (VW - 120), y: 60 + Math.random() * (RH - 120) };
     toast('!!! ' + p.cs + ' УГНАН! Команды не работают — на перехват вылетают истребители!', 'bad');
     toast('🚨 УГОН ' + p.cs + '! Вылетела группа истребителей!', 'bad');
     beep(700, 0.15, 'square', 0.08);
@@ -548,8 +550,24 @@ function update(dt) {
       const t = G.planes.find(q => q.id === p.hunter);
       if (!t || t.shotDown) { removePlane(p); continue; }
       p.vec = { x: t.x, y: t.y };
+      p.targetAlt = t.alt;
       const d = Math.hypot(p.x - t.x, p.y - t.y);
-      if (d < 150 && !p.fired) { p.fired = true; fireMissile(p, t); }
+      if (d < 150 && !p.fired && t.hijackSince && G.time - t.hijackSince > 4) { p.fired = true; fireMissile(p, t); }
+    }
+    if (p.hijacked && !p.shotDown && p.state === 'inbound') {
+      // угнанный борт мечется по всей карте на малой скорости — истребители догоняют его по всей карте
+      p.targetSpd = 240;
+      if (!p.hijackT || G.time - p.hijackT > 1.1) {
+        p.hijackT = G.time;
+        let vx = 80 + Math.random() * (VW - 160), vy = 80 + Math.random() * (RH - 160);
+        if (p.x < VW * 0.3) vx = VW * 0.45 + Math.random() * VW * 0.4; else if (p.x > VW * 0.7) vx = VW * 0.15 + Math.random() * VW * 0.4;
+        if (p.y < RH * 0.3) vy = RH * 0.45 + Math.random() * RH * 0.4; else if (p.y > RH * 0.7) vy = RH * 0.15 + Math.random() * RH * 0.4;
+        p.vec = { x: vx, y: vy };
+        p.targetAlt = 6000 + Math.random() * 6000;
+      }
+      // радарный забор: во время угона борт не может тихо улететь за край карты
+      p.x = clamp(p.x, 30, VW - 30);
+      p.y = clamp(p.y, 30, RH - 30);
     }
     if (p.emergency && p.state === 'inbound' && !p.crashing && !(G.tut && !G.tut.done)) {   // в обучении таймер на паузе
       p.emT -= dt;
@@ -627,7 +645,7 @@ function update(dt) {
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (Math.abs(a.alt - b.alt) < VERT_SEP) {
         if (dist < MIN_SEP) {
-          if (a.tutObstacle || b.tutObstacle || a.tutScenery || b.tutScenery) { /* учебные борта: только предупреждение, без game over */ }
+          if (a.tutObstacle || b.tutObstacle || a.tutScenery || b.tutScenery || a.hunter || b.hunter) { /* учебные борта: только предупреждение, без game over */ }
           else {
             spawnBoom(a.x, a.y);   // оба борта взрываются...
             spawnBoom(b.x, b.y);
@@ -1144,14 +1162,14 @@ function drawPlane(p) {
 function launchHunters(p) {
   p.emT = 1e9;
   const spots = [
-    { x: -30, y: clamp(p.y - 90, 30, RH - 30) },
-    { x: VW + 30, y: clamp(p.y + 90, 30, RH - 30) },
-    { x: clamp(p.x, 60, VW - 60), y: -30 },
+    { x: -30, y: -30 },
+    { x: VW + 30, y: RH + 30 },
+    { x: (p.x < VW / 2 ? VW + 30 : -30), y: (p.y < RH / 2 ? RH + 30 : -30) },
   ];
   for (let i = 0; i < 3; i++) {
     G.planes.push({ id: G.nextId++, cs: 'VVS' + (900 + i), type: 'mil', model: 'Eurofighter Typhoon', shape: 'typhoon', scale: 0.95,
       x: spots[i].x, y: spots[i].y, hdg: 90,
-      alt: p.alt, targetAlt: p.alt, spd: 320, targetSpd: 320, state: 'inbound', vec: { x: p.x, y: p.y }, flare: 0, rwy: null, hunter: p.id });
+      alt: p.alt, targetAlt: p.alt, spd: 340, targetSpd: 340, state: 'inbound', vec: { x: p.x, y: p.y }, flare: 0, rwy: null, hunter: p.id });
   }
   toast('🚨 На перехват ' + p.cs + ' вылетели 3 истребителя!', 'bad');
   toast('!!! Истребители с ракетами на перехвате ' + p.cs + ' — следите за небом!', 'bad');
