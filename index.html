@@ -597,9 +597,14 @@ function update(dt) {
       if (Math.abs(a.alt - b.alt) < VERT_SEP) {
         if (dist < MIN_SEP) {
           if (a.tutObstacle || b.tutObstacle || a.tutScenery || b.tutScenery) { /* учебные борта: только предупреждение, без game over */ }
-          else { spawnBoom((a.x + b.x) / 2, (a.y + b.y) / 2);
-          gameOver('Столкновение в воздухе: ' + a.cs + ' и ' + b.cs);
-          return;
+          else {
+            spawnBoom(a.x, a.y);   // оба борта взрываются...
+            spawnBoom(b.x, b.y);
+            spawnBoom((a.x + b.x) / 2, (a.y + b.y) / 2);
+            removePlane(a);        // ...и исчезают с радара
+            removePlane(b);
+            gameOver('Столкновение в воздухе: ' + a.cs + ' и ' + b.cs);
+            return;
           }
         }
         if (dist < WARN_SEP) {
