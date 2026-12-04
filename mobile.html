@@ -72,6 +72,7 @@ resize();
 const RWYS = [
   { x1: 175, x2: 265, y: 230, hdg: 0, name: '09L' },
   { x1: 175, x2: 265, y: 330, hdg: 0, name: '09R' },
+  { x1: 300, x2: 400, y: 470, hdg: 0, name: '09E', em: true },
 ];
 const AIRPORT = { x: 220, y: 280 };
 
@@ -156,8 +157,11 @@ function toast(text, cls) {
   if (G.toasts.length > 4) G.toasts.shift();
 }
 
+const EM_REASONS = ['теракт на борту', 'пожар в салоне', 'отказ двигателя', 'разгерметизация', 'неисправно шасси'];
+
 function rwyFor(p) {
-  // военные — только на нижнюю полосу 09R, гражданские — только на 09L
+  // экстренный борт (SOS) — на аварийную полосу 09E; военные — на 09R; гражданские — на 09L
+  if (p.emergency) return RWYS[2];
   return p.type === 'mil' ? RWYS[1] : RWYS[0];
 }
 
@@ -253,6 +257,8 @@ function spawnPlane() {
   const alt = Math.round((6000 + Math.random() * 8000) / 1000) * 1000;
   const spd = T.spdMin + Math.floor(Math.random() * (T.spdMax - T.spdMin));
   const cs = T.prefixes[Math.floor(Math.random() * T.prefixes.length)] + (100 + Math.floor(Math.random() * 900));
+  const emergency = !(G.tut && !G.tut.done) && Math.random() < 0.12;
+  const emReason = emergency ? EM_REASONS[Math.floor(Math.random() * EM_REASONS.length)] : null;
 
   G.planes.push({
     id: G.nextId++,
@@ -260,6 +266,8 @@ function spawnPlane() {
     model: model.name,
     shape: model.shape,
     scale: model.scale,
+    emergency,
+    emReason,
     x, y, hdg,
     alt, targetAlt: alt,
     spd, targetSpd: spd,
@@ -268,6 +276,11 @@ function spawnPlane() {
     flare: 0,
     rwy: null,
   });
+  if (emergency) {
+    toast('!!! ' + cs + ' — ' + emReason + '! Срочно на аварийную RWY 09E', 'bad');
+    beep(920, 0.12, 'square', 0.08);
+    setTimeout(() => beep(620, 0.18, 'square', 0.08), 140);
+  }
 }
 
 function selectedPlane() {
@@ -330,9 +343,10 @@ function landSuccess(p) {
   G.streak++;
   const base = TYPES[p.type].score;
   const bonus = Math.min(G.streak, 10) * 5;
-  G.score += base + bonus;
+  const emBonus = p.emergency ? 150 : 0;
+  G.score += base + bonus + emBonus;
   G.effects.push({ x: p.x, y: p.y, t: 0, type: 'land' });
-  toast(p.cs + ' коснулся полосы. +' + (base + bonus), 'ok');
+  toast(p.cs + (p.emergency ? ' 🚨 СПАСЁН' : '') + ' коснулся полосы. +' + (base + bonus + emBonus), 'ok');
   chime();
   if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate([40, 50, 40]);
   if (G.landed % 5 === 0) {
@@ -522,10 +536,10 @@ function drawGrid() {
 function drawRunway() {
   for (const r of RWYS) {
     const { x1, x2, y } = r;
-    const isMil = r === RWYS[1];
-    ctx.fillStyle = isMil ? '#241009' : '#1a1a1a';
+    const isMil = r === RWYS[1], isEm = !!r.em;
+    ctx.fillStyle = isEm ? '#2a0d0d' : isMil ? '#241009' : '#1a1a1a';
     ctx.fillRect(x1 - 6, y - 6, (x2 - x1) + 12, 12);
-    ctx.strokeStyle = isMil ? '#ff8a4c' : '#cfcfcf';
+    ctx.strokeStyle = isEm ? '#ff5040' : isMil ? '#ff8a4c' : '#cfcfcf';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(x1 - 6, y - 6, (x2 - x1) + 12, 12);
     ctx.strokeStyle = 'rgba(255,255,255,0.8)';
@@ -540,7 +554,7 @@ function drawRunway() {
       ctx.fillRect(x1 + 2 + i * 4, y - 4, 2, 8);
       ctx.fillRect(x2 - 4 - i * 4, y - 4, 2, 8);
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.strokeStyle = isEm ? 'rgba(255,80,64,0.55)' : 'rgba(255,255,255,0.35)';
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(8, y);
@@ -558,14 +572,15 @@ function drawRunway() {
     ctx.font = '10px monospace';
     ctx.fillText('RWY ' + r.name, x1 - 6, y - 12);
     ctx.fillText('►', x2 + 7, y + 3);
-    ctx.fillStyle = isMil ? 'rgba(255,170,90,0.9)' : 'rgba(200,255,215,0.45)';
-    ctx.fillText(isMil ? 'воен.' : 'гражд.', x1 - 6, y + 19);
+    ctx.fillStyle = isEm ? 'rgba(255,90,70,0.95)' : isMil ? 'rgba(255,170,90,0.9)' : 'rgba(200,255,215,0.45)';
+    ctx.fillText(isEm ? 'авар.' : isMil ? 'воен.' : 'гражд.', x1 - 6, y + 19);
     for (const ax of [x1 - 40, x1 - 80]) {
       ctx.strokeStyle = 'rgba(255,255,255,0.4)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(ax, y); ctx.lineTo(ax, y - 10); ctx.stroke();
-      const on = !isMil || Math.floor(G.time * 3) % 2 === 0;
-      ctx.fillStyle = isMil ? (on ? '#ff3b30' : 'rgba(255,59,48,0.25)') : '#3dff6e';
+      const blink = isMil || isEm;
+      const on = !blink || Math.floor(G.time * 3) % 2 === 0;
+      ctx.fillStyle = blink ? (on ? '#ff3b30' : 'rgba(255,59,48,0.25)') : '#3dff6e';
       ctx.beginPath(); ctx.arc(ax, y - 11.5, 2.2, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -933,6 +948,12 @@ function drawPlane(p) {
   const fl = Math.round(p.alt / 100);
   ctx.fillText(p.cs, p.x + 14, p.y - 6);
   ctx.fillText('FL' + fl + ' ' + Math.round(p.spd), p.x + 14, p.y + 4);
+  if (p.emergency) {
+    ctx.fillStyle = Math.floor(G.time * 3) % 2 === 0 ? '#ff3b30' : '#ffb0a8';
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText('SOS', p.x - 10, p.y - 12);
+    ctx.font = '9px monospace';
+  }
 }
 
 const BOOM_COLORS = ['#ff4d2e', '#ff8c1a', '#ffc93c', '#fff3b0', '#ff2020', '#ffffff'];
@@ -1029,18 +1050,23 @@ function drawSelBox() {
   const p = selectedPlane();
   if (!p || G.state !== 'playing') return;
   const r = rwyFor(p);
-  const bw = 186, bh = 98, bx = VW - bw - 6, by = 30;
+  const bw = 186, bh = p.emergency ? 112 : 98, bx = VW - bw - 6, by = 30;
   ctx.fillStyle = 'rgba(4, 20, 10, 0.85)';
   ctx.fillRect(bx, by, bw, bh);
   ctx.strokeStyle = '#2c7a45';
   ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
   ctx.font = '10px monospace';
   ctx.fillStyle = '#ffe9a8';
-  ctx.fillText(p.cs + ' · RWY' + r.name + ' слева►', bx + 7, by + 14);
+  ctx.fillText(p.cs + (p.emergency ? ' 🚨SOS' : '') + ' · RWY' + r.name + ' слева►', bx + 7, by + 14);
+  const yOff = p.emergency ? 13 : 0;
+  if (p.emergency) {
+    ctx.fillStyle = '#ff6b5a';
+    ctx.fillText('ЭКСТРЕННО: ' + p.emReason, bx + 7, by + 26);
+  }
   const dAlt = Math.round(p.targetAlt - p.alt);
   ctx.fillStyle = '#c8ffd8';
   ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) +
-    ' (' + (dAlt < 0 ? '−' : dAlt > 0 ? '+' : '±') + Math.abs(dAlt) + ' фт)', bx + 7, by + 27);
+    ' (' + (dAlt < 0 ? '−' : dAlt > 0 ? '+' : '±') + Math.abs(dAlt) + ' фт)', bx + 7, by + 27 + yOff);
   const checks = [
     ['курс ► восток', Math.abs(angDiff(p.hdg, r.hdg)) <= 30],
     ['на оси ' + r.name, Math.abs(p.y - r.y) <= 30],
@@ -1050,7 +1076,7 @@ function drawSelBox() {
   ];
   checks.forEach((c, i) => {
     ctx.fillStyle = c[1] ? '#5eff8a' : '#ff6b6b';
-    ctx.fillText((c[1] ? '✓ ' : '✗ ') + c[0], bx + 7, by + 41 + i * 12);
+    ctx.fillText((c[1] ? '✓ ' : '✗ ') + c[0], bx + 7, by + 41 + yOff + i * 12);
   });
 }
 
@@ -1183,8 +1209,16 @@ function drawPanel() {
   ctx.fillStyle = '#ffe9a8';
   if (p) {
     const typeName = { light: 'лёгкий', pax: 'лайнер', cargo: 'грузовик', mil: 'истребитель' }[p.type];
-    ctx.fillText(p.cs + (p.model ? ' · ' + p.model : '') + ' (' + typeName + ') — ' + (p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'на посадке RWY' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробегает' : 'уходит'), 10, PANEL_Y + 16);
-    ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + '  ' + Math.round(p.spd) + '→' + Math.round(p.targetSpd) + ' узл', 10, PANEL_Y + 31);
+    const st = p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'садится RWY' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробег' : 'ушёл';
+    if (p.emergency) {
+      ctx.fillText(p.cs + ' 🚨 ' + p.emReason + ' (' + typeName + ')', 10, PANEL_Y + 16);
+      ctx.fillStyle = '#ffb0a8';
+      ctx.fillText('SOS → RWY ' + rwyFor(p).name + ' · FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + ' · ' + st, 10, PANEL_Y + 31);
+    } else {
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillText(p.cs + (p.model ? ' · ' + p.model : '') + ' (' + typeName + ') — ' + st, 10, PANEL_Y + 16);
+      ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + '  ' + Math.round(p.spd) + '→' + Math.round(p.targetSpd) + ' узл', 10, PANEL_Y + 31);
+    }
   } else {
     ctx.fillText('Тапни по самолёту на радаре, чтобы выбрать', 10, PANEL_Y + 16);
     ctx.fillText('Тапни по радару — вектор на точку', 10, PANEL_Y + 31);
@@ -1207,7 +1241,7 @@ function drawPanel() {
 
   ctx.fillStyle = '#6fae83';
   ctx.font = '9px monospace';
-  const HELP_TEXT = 'УПРАВЛЕНИЕ: тап по отметке ВС — выбор; тап по обзору — вектор полёта; кнопки ▲▼ — эшелон ±1000 фт, ◀► — скорость ±10 уз, ПОСАДКА — допуск на посадку; ПАУЗА/ЗАНОВО/ЗВУК — служебные. ДОПУСК К ПОСАДКЕ: RWY 09L — гражданские, RWY 09R — военные; заход слева ► на восток, курс 090, ≤ 3500 фт, ≤ 210 уз. Столкновение — конец смены; уход за пределы обзора не засчитывается. МОДЕЛИ: Cessna 172 · A320/A380 · 747-8F · An-124 · Typhoon · Mirage 2000 · Gripen.';
+  const HELP_TEXT = 'УПРАВЛЕНИЕ: тап по ВС — выбор, по обзору — вектор; кнопки ▲▼ — ±1000 фт, ◀► — ±10 уз, ПОСАДКА — допуск. ДОПУСК: 09L — гражд., 09R — воен., 09E — АВАРИЙНАЯ (борта SOS); заход слева ►, ≤3500 фт, ≤210 уз. Столкновение — конец смены; уход за обзор — не засчитывается. МОДЕЛИ: Cessna 172 · A320/A380 · 747-8F · An-124 · Typhoon · Mirage · Gripen.';
   wrapText(HELP_TEXT, 70).slice(0, 7).forEach((ln, i) => ctx.fillText(ln, 10, PANEL_Y + 204 + i * 13));
 }
 
@@ -1226,6 +1260,7 @@ function drawMenu() {
     'Сажай борта: RWY 09L — гражданские,',
     'RWY 09R — военные. Заход слева ► на восток,',
     'высота ≤ 3500 фт, скорость ≤ 210 уз.',
+    '🚨 SOS-борт — срочно на аварийную 09E (внизу).',
     'Модели: Cessna 172 · A320/A380 · 747-8F /',
     'An-124 · Typhoon / Mirage 2000 / Gripen.',
     '',
