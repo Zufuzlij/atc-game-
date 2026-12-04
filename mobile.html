@@ -123,6 +123,7 @@ const G = {
   conflicts: new Set(),
   booms: [],
   missiles: [],
+  banner: null,
   dyingT: 0,
   lastWarnBeep: 0,
   nextId: 1,
@@ -167,14 +168,16 @@ const EM_REASONS = ['теракт на борту', 'пожар в салоне'
 function resolveEmergency(p) {
   p.emT = 1e9;
   if (p.emReason && p.emReason.indexOf('теракт') === 0) {
-    // УГОН: последние 5 секунд команды бесполезны, борт рвётся прочь; истребители вылетят потом
+    // УГОН: команды бесполезны, борт рвётся прочь — и СРАЗУ на глазах вылетают истребители
     p.hijacked = true;
-    p.emT = 5;
+    p.emT = 1e9;
     p.targetSpd = 380;
     p.targetAlt = 12000;
     p.vec = { x: (p.x < AIRPORT.x ? -400 : VW + 400), y: p.y };
-    toast('!!! ' + p.cs + ' УГНАН! Команды не работают — через 5 с вылетят истребители с ракетами!', 'bad');
+    toast('!!! ' + p.cs + ' УГНАН! Команды не работают — на перехват вылетают истребители!', 'bad');
+    G.banner = { text: '🚨 УГОН ' + p.cs + '! Вылетела группа истребителей!', until: G.time + 4 };
     beep(700, 0.15, 'square', 0.08);
+    launchHunters(p);
   } else {
     p.crashing = true;
     p.targetAlt = 0;
@@ -279,6 +282,7 @@ function reset() {
   G.conflicts = new Set();
   G.booms = [];
   G.missiles = [];
+  G.banner = null;
   G.dyingT = 0;
   G.nextId = 1;
   G.tut = null;
@@ -583,15 +587,15 @@ function update(dt) {
       return;
     }
     if (p.shotDown) {
-      p.targetAlt = 0; p.targetSpd = 400;
-      if (!p.vec) p.vec = { x: (p.x < AIRPORT.x ? -600 : VW + 600), y: p.y };
+      p.targetAlt = 12000; p.targetSpd = 420;   // уходит прочь, горит
+      p.vec = { x: (p.x < AIRPORT.x ? -350 : VW + 350), y: p.y };
       if (Math.random() < dt * 40) G.effects.push({ x: p.x + (Math.random() * 8 - 4), y: p.y + (Math.random() * 6 - 3), vx: (Math.random() - 0.5) * 10, vy: -25 - Math.random() * 15, t: 0, life: 0.9 + Math.random() * 0.8, size: 2.5 + Math.random() * 3, fire: true });
-      if (Math.random() < dt * 25) G.effects.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 8, vy: -18, t: 0, life: 1.6, size: 4 + Math.random() * 4, smoke: true });
+      if (Math.random() < dt * 30) G.effects.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 8, vy: -18, t: 0, life: 1.8, size: 5 + Math.random() * 5, smoke: true });
     }
-    if (p.shotDown && p.alt <= 0) {
+    if (p.shotDown && (p.alt <= 0 || p.x < -120 || p.x > VW + 120 || p.y < -120 || p.y > RH + 120)) {   // крушение за пределами карты
       spawnBoom(p.x, p.y);
       for (let i = 0; i < 8; i++) G.effects.push({ x: p.x + (Math.random() * 24 - 12), y: p.y + (Math.random() * 16 - 8), vx: (Math.random() - 0.5) * 24, vy: -22 - Math.random() * 20, t: 0, life: 1.4 + Math.random(), size: 3 + Math.random() * 3.5, fire: true });
-      toast(p.cs + ' сбит ракетой и рухнул — −200 очков', 'bad');
+      toast(p.cs + ' сбит и рухнул за пределами зоны — угроза устранена', 'bad');
       removePlane(p);
       continue;
     }
@@ -1141,12 +1145,18 @@ function drawPlane(p) {
 
 function launchHunters(p) {
   p.emT = 1e9;
+  const spots = [
+    { x: -30, y: clamp(p.y - 90, 30, RH - 30) },
+    { x: VW + 30, y: clamp(p.y + 90, 30, RH - 30) },
+    { x: clamp(p.x, 60, VW - 60), y: -30 },
+  ];
   for (let i = 0; i < 3; i++) {
     G.planes.push({ id: G.nextId++, cs: 'VVS' + (900 + i), type: 'mil', model: 'Eurofighter Typhoon', shape: 'typhoon', scale: 0.95,
-      x: clamp(p.x + (i - 1) * 90, 20, VW - 20), y: clamp(p.y - 130 - i * 50, 30, RH - 30), hdg: 90,
+      x: spots[i].x, y: spots[i].y, hdg: 90,
       alt: p.alt, targetAlt: p.alt, spd: 320, targetSpd: 320, state: 'inbound', vec: { x: p.x, y: p.y }, flare: 0, rwy: null, hunter: p.id });
   }
-  toast('!!! Истребители с ракетами вылетели на перехват ' + p.cs + '!', 'bad');
+  G.banner = { text: '🚨 На перехват ' + p.cs + ' вылетели 3 истребителя!', until: G.time + 4 };
+  toast('!!! Истребители с ракетами на перехвате ' + p.cs + ' — следите за небом!', 'bad');
   beep(500, 0.2, 'square', 0.09);
 }
 function fireMissile(p, t) {
@@ -1171,7 +1181,9 @@ function updateMissiles(dt) {
         m.dead = true;
         t.shotDown = true;
         G.score = Math.max(0, G.score - 200);
-        toast('Ракета поразила ' + t.cs + '! Борт горит и падает — штраф −200', 'bad');
+        toast('Ракета поразила ' + t.cs + '!', 'bad');
+        G.banner = { text: '🚨 Угроза устранена: ' + t.cs + ' сбит ракетой! (−200)', until: G.time + 5 };
+        toast('Вам не удалось посадить ' + t.cs + ' вовремя — группа истребителей устранила угрозу ракетой! (−200)', 'bad');
         spawnBoom(t.x, t.y);
         for (let i = 0; i < 6; i++) G.effects.push({ x: t.x, y: t.y, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 20, t: 0, life: 1 + Math.random(), size: 3 + Math.random() * 3, fire: true });
         beep(70, 0.5, 'sawtooth', 0.12);
@@ -1348,6 +1360,23 @@ function drawTutorial() {
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.stroke();
   }
+}
+
+function drawBanner() {
+  if (!G.banner || G.time > G.banner.until) return;
+  const a = clamp((G.banner.until - G.time) / 0.5, 0, 1);
+  ctx.globalAlpha = a;
+  const bw = Math.min(VW - 40, ctx.measureText(G.banner.text).width + 36);
+  ctx.fillStyle = 'rgba(40, 8, 4, 0.88)';
+  ctx.fillRect((VW - bw) / 2, RH / 2 - 22, bw, 34);
+  ctx.strokeStyle = '#ff5a4a';
+  ctx.strokeRect((VW - bw) / 2 + 0.5, RH / 2 - 21.5, bw - 1, 33);
+  ctx.fillStyle = '#ffc9b8';
+  ctx.font = 'bold 13px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(G.banner.text, VW / 2, RH / 2 + 4);
+  ctx.textAlign = 'left';
+  ctx.globalAlpha = 1;
 }
 
 function drawCongrats() {
@@ -1566,6 +1595,7 @@ function draw() {
   drawToasts();
   drawTutorial();
   drawCongrats();
+  drawBanner();
   drawSelBox();
   if (G.state === 'menu') drawMenu();
   else if (G.state === 'paused') drawPause();
