@@ -122,6 +122,7 @@ const G = {
   overReason: '',
   conflicts: new Set(),
   booms: [],
+  dyingT: 0,
   lastWarnBeep: 0,
   nextId: 1,
   tut: null,
@@ -162,6 +163,42 @@ function toast(text, cls) {
 
 const EM_REASONS = ['теракт на борту', 'пожар в салоне', 'отказ двигателя', 'разгерметизация', 'неисправно шасси'];
 
+function resolveEmergency(p) {
+  p.emT = 1e9;
+  if (p.emReason && p.emReason.indexOf('теракт') === 0) {
+    for (let i = 0; i < 2; i++) {
+      G.planes.push({ id: G.nextId++, cs: 'VVS' + (900 + i), type: 'mil', model: 'Eurofighter Typhoon', shape: 'typhoon', scale: 0.95,
+        x: i === 0 ? -25 : VW + 25, y: clamp(p.y + (i === 0 ? -50 : 50), 30, RH - 30), hdg: 0,
+        alt: p.alt, targetAlt: p.alt, spd: 300, targetSpd: 300, state: 'inbound', vec: { x: p.x, y: p.y }, flare: 0, rwy: null, hunter: p.id });
+    }
+    toast('!!! На перехват ' + p.cs + ' вылетели истребители!', 'bad');
+    beep(700, 0.15, 'square', 0.08);
+  } else {
+    p.crashing = true;
+    p.targetAlt = 0;
+    p.targetSpd = 320;
+    p.vec = null;
+    toast('!!! ' + p.cs + ' (' + p.emReason + ') теряет управление — крушение!', 'bad');
+    beep(180, 0.5, 'sawtooth', 0.1);
+  }
+}
+
+function tutSpawnConflict() {
+  let p = G.planes.find(q => q.state === 'inbound');
+  if (!p) { spawnPlane(); p = G.planes[G.planes.length - 1]; }
+  G.selected = p.id;
+  spawnPlane();
+  const q = G.planes[G.planes.length - 1];
+  q.x = p.x + 36; q.y = p.y; q.alt = q.targetAlt = p.alt; q.hdg = p.hdg; q.spd = q.targetSpd = p.spd;
+  q.vec = { x: p.x + 320, y: q.y };
+  p.vec = { x: Math.max(30, p.x - 250), y: p.y };   // разводим, чтобы не столкнулись в демо
+}
+function tutSpawnSOS() {
+  spawnPlane();
+  const q = G.planes[G.planes.length - 1];
+  if (q) { q.emergency = true; q.emReason = 'теракт на борту'; q.emT = 60; q.faulty = false; q.x = 40; q.y = 60; q.hdg = 90; q.alt = q.targetAlt = 6000; }
+}
+
 function rwyFor(p) {
   // экстренный борт (SOS) — на аварийную полосу 09E; военные — на 09R; гражданские — на 09L
   if (p.emergency) return RWYS[2];
@@ -179,16 +216,18 @@ function allChecksGreen(p) {
 }
 
 const TUT_STEPS = [
-  { text: '1/10 ВЫБОР ВС: тапни по отметке на радаре', done: () => tutUsed('select') },
-  { text: '2/10 ВЕКТОР: тапни по точке — полетит туда', done: () => tutUsed('vec') },
-  { text: '3/10 ЭШЕЛОН ▼ −1000 фт: снижай до ≤ 3500 фт', done: () => { const p = selectedPlane(); return tutUsed('altDn') && !!p && p.targetAlt <= 3500; } },
-  { text: '4/10 ▲ +1000 фт: набор высоты при конфликте ⚠', done: () => tutUsed('altUp') },
-  { text: '5/10 −10 уз: снижай скорость до ≤ 210 уз', done: () => { const p = selectedPlane(); return tutUsed('spdDn') && !!p && p.spd <= 210; } },
-  { text: '6/10 +10 уз: быстрее убери борт из зоны', done: () => tutUsed('spdUp') },
-  { text: '7/10 Веди слева от полосы курсом ► на восток', done: () => { const p = selectedPlane(); if (!p) return false; const r = rwyFor(p); return p.x < r.x1 && Math.abs(p.y - r.y) < 25 && Math.abs(angDiff(p.hdg, r.hdg)) < 20; } },
-  { text: '8/10 Все 5 галочек справа должны быть ✓', done: () => { const p = selectedPlane(); return !!p && allChecksGreen(p); } },
-  { text: '9/10 «ПОСАДКА»: допуск — борт сядет сам', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
-  { text: '10/10 ПАУЗА/ЗАНОВО/ЗВУК. Столкновение — конец', done: () => false, timed: true },
+  { text: '1/12 УПР: тап по борту — выбор, по радару — вектор', done: () => false, timed: true, secs: 7 },
+  { text: '2/12 ВЫБОР: тапни по самолёту на радаре', done: () => tutUsed('select') },
+  { text: '3/12 ВЕКТОР: тапни по точке — полетит туда', done: () => tutUsed('vec') },
+  { text: '4/12 ▼ −1000 фт: снижай до ≤ 3500 фт', done: () => { const p = selectedPlane(); return tutUsed('altDn') && !!p && p.targetAlt <= 3500; } },
+  { text: '5/12 ▲ +1000 фт: набор при конфликте ⚠', done: () => tutUsed('altUp') },
+  { text: '6/12 −10 уз: снижай скорость до ≤ 210', done: () => { const p = selectedPlane(); return tutUsed('spdDn') && !!p && p.spd <= 210; } },
+  { text: '7/12 +10 уз: быстрее убери борт из зоны', done: () => tutUsed('spdUp') },
+  { text: '8/12 Веди слева от полосы курсом ► на восток', done: () => { const p = selectedPlane(); if (!p) return false; const r = rwyFor(p); return p.x < r.x1 && Math.abs(p.y - r.y) < 25 && Math.abs(angDiff(p.hdg, r.hdg)) < 20; } },
+  { text: '9/12 Все 5 галочек справа должны быть ✓', done: () => { const p = selectedPlane(); return !!p && allChecksGreen(p); } },
+  { text: '10/12 «ПОСАДКА»: допуск — сядет сам', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
+  { text: '11/12 ⚠ Конфликт: разводи борт высотой/скор.', enter: tutSpawnConflict, done: () => G.conflicts.size > 0 },
+  { text: '12/12 🚨 SOS — первым на 09E за 60 с!', enter: tutSpawnSOS, done: () => false, timed: true, secs: 7 },
 ];
 
 function reset() {
@@ -206,6 +245,7 @@ function reset() {
   G.overReason = '';
   G.conflicts = new Set();
   G.booms = [];
+  G.dyingT = 0;
   G.nextId = 1;
   G.tut = null;
 }
@@ -234,14 +274,15 @@ function startFromMenu() {
 }
 
 function gameOver(reason) {
-  G.state = 'over';
   G.overReason = reason;
   if (G.score > G.best) {
     G.best = G.score;
     localStorage.setItem('atc_best_m', String(G.best));
   }
   beep(90, 0.9, 'sawtooth', 0.12);
-  toast('Конец игры: ' + reason, 'bad');
+  toast('Конец смены: ' + reason, 'bad');
+  G.state = 'dying';   // ~2.6 с показываем взрыв/крушение, потом экран конца игры
+  G.dyingT = 0;
 }
 
 function spawnPlane() {
@@ -263,6 +304,7 @@ function spawnPlane() {
   const cs = T.prefixes[Math.floor(Math.random() * T.prefixes.length)] + (100 + Math.floor(Math.random() * 900));
   const emergency = !(G.tut && !G.tut.done) && Math.random() < 0.12;
   const emReason = emergency ? EM_REASONS[Math.floor(Math.random() * EM_REASONS.length)] : null;
+  const emT = emergency ? 60 : 0;
 
   G.planes.push({
     id: G.nextId++,
@@ -272,6 +314,8 @@ function spawnPlane() {
     scale: model.scale,
     emergency,
     emReason,
+    emT,
+    faulty: !!(emergency && emReason && emReason.indexOf('теракт') !== 0),
     x, y, hdg,
     alt, targetAlt: alt,
     spd, targetSpd: spd,
@@ -317,6 +361,7 @@ function cmdVector(x, y) {
 function glideFtPerPx() { return LAND_DESCENT / (150 * PX_PER_KT); }
 
 function canLand(p) {
+  if (p.hunter) return { ok: false, why: 'на перехвате' };
   if (p.state !== 'inbound') return { ok: false, why: 'уже не в заходе' };
   const r = rwyFor(p);
   if (Math.abs(angDiff(p.hdg, r.hdg)) > 30) return { ok: false, why: 'не на курсе (нужен ► на восток)' };
@@ -380,6 +425,15 @@ function removePlane(p) {
 }
 
 function update(dt) {
+  if (G.state === 'dying') {
+    G.dyingT += dt;
+    updateBooms(dt);
+    for (const p of G.planes) { const rad = p.hdg * Math.PI / 180; p.x += Math.cos(rad) * p.spd * PX_PER_KT * dt; p.y += Math.sin(rad) * p.spd * PX_PER_KT * dt; }
+    for (const e of G.effects) { e.t += dt; if (e.smoke) { e.x += e.vx * dt; e.y += e.vy * dt; } }
+    G.effects = G.effects.filter(e => e.smoke ? e.t < e.life : e.t < 1);
+    if (G.dyingT > 2.6) G.state = 'over';
+    return;
+  }
   if (G.state === 'over') { updateBooms(dt); return; }
   if (G.state !== 'playing') return;
 
@@ -400,9 +454,11 @@ function update(dt) {
     const alive = G.planes.some(p => p.state === 'inbound' || p.state === 'landing' || p.state === 'rolling');
     if (!alive) spawnPlane();
     const step = TUT_STEPS[G.tut.step];
-    if (step && (step.done() || (step.timed && G.time - G.tut.stepStart > 5))) {
+    if (step && (step.done() || (step.timed && G.time - G.tut.stepStart > (step.secs || 5)))) {
       G.tut.step++;
       G.tut.stepStart = G.time;
+      const ns = TUT_STEPS[G.tut.step];
+      if (ns && ns.enter) ns.enter();
       if (G.tut.step >= TUT_STEPS.length) {
         G.tut.done = true;
         G.tut.doneAt = G.time;
@@ -437,6 +493,24 @@ function update(dt) {
       continue;
     }
 
+    if (p.hunter) {
+      const t = G.planes.find(q => q.id === p.hunter);
+      if (!t) { removePlane(p); continue; }
+      p.vec = { x: t.x, y: t.y };
+      if (Math.hypot(p.x - t.x, p.y - t.y) < 26) {   // раньше порога столкновения (MIN_SEP)
+        spawnBoom(t.x, t.y);
+        const tcs = t.cs;
+        removePlane(t); removePlane(p);
+        G.score = Math.max(0, G.score - 200);
+        toast('Истребители сбили ' + tcs + ' — штраф −200 очков', 'bad');
+        beep(300, 0.3, 'sawtooth', 0.1);
+        continue;
+      }
+    }
+    if (p.emergency && p.state === 'inbound' && !p.crashing) {
+      p.emT -= dt;
+      if (p.emT <= 0) resolveEmergency(p);
+    }
     if (p.state === 'inbound' && p.vec) {
       const want = angTo(p, p.vec);
       const d = angDiff(want, p.hdg);
@@ -458,6 +532,14 @@ function update(dt) {
     const vertRate = p.state === 'landing' ? LAND_DESCENT : CLIMB_RATE;
     p.alt += clamp(p.targetAlt - p.alt, -vertRate * dt, vertRate * dt);
     p.spd += clamp(p.targetSpd - p.spd, -ACCEL * dt, ACCEL * dt);
+    if (p.crashing && p.alt <= 0) {
+      spawnBoom(p.x, p.y);
+      for (let i = 0; i < 10; i++) G.effects.push({ x: p.x + (Math.random() * 24 - 12), y: p.y + (Math.random() * 16 - 8), vx: (Math.random() - 0.5) * 16, vy: -16 - Math.random() * 24, t: 0, life: 2 + Math.random() * 2, size: 3 + Math.random() * 4, smoke: true });
+      const cs = p.cs, why = p.emReason;
+      removePlane(p);
+      gameOver('Крушение: ' + cs + (why ? ' (' + why + ')' : '') + ' упал на игровую зону');
+      return;
+    }
 
     const rad = p.hdg * Math.PI / 180;
     p.x += Math.cos(rad) * p.spd * PX_PER_KT * dt;
@@ -929,6 +1011,7 @@ function drawPlane(p) {
 
   ctx.save();
   ctx.translate(p.x, p.y);
+  if (p.faulty) ctx.translate((Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 2.2);
   ctx.rotate(p.hdg * Math.PI / 180);
   if (p.flare) ctx.rotate(-p.flare * 0.15);
   ctx.fillStyle = color;
@@ -988,7 +1071,7 @@ function drawPlane(p) {
   if (p.emergency) {
     ctx.fillStyle = Math.floor(G.time * 3) % 2 === 0 ? '#ff3b30' : '#ffb0a8';
     ctx.font = 'bold 9px monospace';
-    ctx.fillText('SOS', p.x - 10, p.y - 12);
+    ctx.fillText('SOS ' + Math.ceil(p.emT) + 'с', p.x - 12, p.y - 12);
     ctx.font = '9px monospace';
   }
 }
@@ -1098,7 +1181,7 @@ function drawSelBox() {
   const yOff = p.emergency ? 13 : 0;
   if (p.emergency) {
     ctx.fillStyle = '#ff6b5a';
-    ctx.fillText('ЭКСТРЕННО: ' + p.emReason, bx + 7, by + 26);
+    ctx.fillText(p.emReason + ' · ' + Math.ceil(p.emT) + 'с', bx + 7, by + 26);
   }
   const dAlt = Math.round(p.targetAlt - p.alt);
   ctx.fillStyle = '#c8ffd8';
@@ -1248,7 +1331,7 @@ function drawPanel() {
     const typeName = { light: 'лёгкий', pax: 'лайнер', cargo: 'грузовой', mil: 'истребитель', milcargo: 'в.-грузовой' }[p.type];
     const st = p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'садится RWY' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробег' : 'ушёл';
     if (p.emergency) {
-      ctx.fillText(p.cs + ' 🚨 ' + p.emReason + ' (' + typeName + ')', 10, PANEL_Y + 16);
+      ctx.fillText(p.cs + ' 🚨' + p.emReason + ' ' + Math.ceil(p.emT) + 'с (' + typeName + ')', 10, PANEL_Y + 16);
       ctx.fillStyle = '#ffb0a8';
       ctx.fillText('SOS → RWY ' + rwyFor(p).name + ' · FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + ' · ' + st, 10, PANEL_Y + 31);
     } else {
@@ -1278,7 +1361,7 @@ function drawPanel() {
 
   ctx.fillStyle = '#6fae83';
   ctx.font = '9px monospace';
-  const HELP_TEXT = 'УПРАВЛЕНИЕ: тап по ВС — выбор, по обзору — вектор; кнопки ▲▼ — ±1000 фт, ◀► — ±10 уз, ПОСАДКА — допуск. ДОПУСК: 09L — гражд., 09R — воен., 09E — АВАРИЙНАЯ (борта SOS); заход слева ►, ≤3500 фт, ≤210 уз. Столкновение — конец смены; уход за обзор — ок. МОДЕЛИ: Cessna 172 · A320/A380 · 747-8F · An-124 · Typhoon · Mirage · Gripen · C-17 · Il-76.';
+  const HELP_TEXT = 'УПРАВЛЕНИЕ: тап по ВС — выбор, по обзору — вектор; кнопки ▲▼ — ±1000 фт, ◀► — ±10 уз, ПОСАДКА — допуск. ДОПУСК: 09L — гражд., 09R — воен., 09E — АВАР.(SOS 60с); заход слева ►, ≤3500 фт, ≤210 уз. Столкновение — конец смены; уход за обзор — ок. МОДЕЛИ: Cessna 172 · A320/A380 · 747-8F · An-124 · Typhoon · Mirage · Gripen · C-17 · Il-76.';
   wrapText(HELP_TEXT, 70).slice(0, 7).forEach((ln, i) => ctx.fillText(ln, 10, PANEL_Y + 204 + i * 13));
 }
 
@@ -1297,7 +1380,7 @@ function drawMenu() {
     'Сажай борта: RWY 09L — гражданские,',
     'RWY 09R — военные. Заход слева ► на восток,',
     'высота ≤ 3500 фт, скорость ≤ 210 уз.',
-    '🚨 SOS-борт — срочно на аварийную 09E (внизу).',
+    '🚨 SOS-борт — первым на 09E за 60 с!',
     'Модели: Cessna 172 · A320/A380 · 747-8F /',
     'An-124 · Typhoon / Mirage 2000 / Gripen.',
     'C-17 / Il-76 — воен. грузовые (09R).',
@@ -1354,6 +1437,7 @@ function draw() {
   for (const p of G.planes) drawPlane(p);
   drawEffects();
   drawBooms();
+  if (G.state === 'dying') { ctx.fillStyle = 'rgba(160,30,15,0.16)'; ctx.fillRect(0, 0, VW, RH); }
   drawToasts();
   drawTutorial();
   drawCongrats();
