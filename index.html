@@ -188,6 +188,7 @@ function tutAdvance() {
     st.done = true;
     st.doneAt = G.time;
     st.frozen = false;
+    spawnPlane(); G.spawnT = 2;   // сразу настоящий борт — реальная смена
     G.score += 50;
     localStorage.setItem(TUT_KEY, '1');
     toast('ОБУЧЕНИЕ ОКОНЧЕНО! +50. Удачи в реальной работе, диспетчер!', 'ok');
@@ -279,7 +280,7 @@ const TUT_STEPS = [
     ],
     hint: 'Нажми «−10 уз» (A)',
     praise: 'Скорость падает!',
-    enter: () => { tutClearDemo(); const p = tutSpawnPlayer(); G.selected = p.id; tutSpawnHelper(p); } },
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer({ spd: 260, targetSpd: 260 }); G.selected = p.id; const q = tutSpawnHelper(p); q.spd = q.targetSpd = 260; } },
   { kind: 'press', want: 'spdUp', briefSecs: 3, title: 'Скорость — газ',
     lines: [
       'Ускорься, чтобы уйти от опасного сближения.',
@@ -356,11 +357,12 @@ const TUT_STEPS = [
     },
     onLive: () => { G.tut.goAt = G.time + 1.2; },
     done: () => { const st = G.tut; const d = G.planes.find(q => q.emergency && q.tutDemo); if (d && st.goAt && G.time >= st.goAt && !d.hijacked) resolveEmergency(d); return !d || G.time - st.phaseStart > 45; } },
-  { kind: 'task', timed: true, secs: 5, briefSecs: 2, title: 'Обучение окончено!',
+  { kind: 'task', timed: true, secs: 5, briefSecs: 2, title: 'Ты со всем справился!',
     lines: [
-      'Освоено: выбор, высота, скорость, вектор, посадка, конфликты, SOS, угон.',
-      'Удачи в реальной работе, диспетчер!',
+      'Ты разобрался, как правильно играть.',
+      'Удачи, диспетчер — дальше реальная смена!',
     ],
+    prompt: '✔ Молодец! Сейчас полетят настоящие борты…',
     praise: 'Поехали работать!',
     enter: () => { tutClearDemo(); } },
 ];
@@ -1480,7 +1482,7 @@ function drawTutorial() {
   if (st.phase === 'brief') raw.push('⏸ ПАУЗА — интервал: читаем, чему сейчас учимся…');
   else if (st.phase === 'wait') raw.push('▶ ДЕЙСТВУЙ: ' + step.hint);
   else if (st.phase === 'praise') raw.push('✔ Молодец! Смотрим результат…');
-  else if (st.phase === 'live') raw.push('▶ Практика: выполняй задание!');
+  else if (st.phase === 'live') raw.push(step.prompt || '▶ Практика: выполняй задание!');
   const lines = [];
   for (const l of raw) for (const w of wrapText(l, maxChars)) lines.push(w);   // весь текст в рамках, ничего не вылезает
   const lh = big ? 15 : 14, pad = 8;
