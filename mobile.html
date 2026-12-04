@@ -151,13 +151,27 @@ function rwyFor(p) {
   return Math.abs(p.y - RWYS[0].y) <= Math.abs(p.y - RWYS[1].y) ? RWYS[0] : RWYS[1];
 }
 
+function tutUsed(k) { return !!(G.tut && G.tut.used && G.tut.used[k]); }
+
+function allChecksGreen(p) {
+  const r = rwyFor(p);
+  return Math.abs(angDiff(p.hdg, r.hdg)) <= 30 &&
+    Math.abs(p.y - r.y) <= 30 &&
+    p.alt <= 3500 && p.spd <= 210 &&
+    p.x <= r.x1 + 15 && p.x >= r.x1 - 420;
+}
+
 const TUT_STEPS = [
-  { text: 'Шаг 1/6 — выбери самолёт: тапни по нему', done: () => !!selectedPlane() },
-  { text: 'Шаг 2/6 — задай вектор: тапни по точке радара', done: () => { const p = selectedPlane(); return !!(p && p.vec); } },
-  { text: 'Шаг 3/6 — снижайся кнопкой «▼ −1000» до ≤ 3500 фт', done: () => { const p = selectedPlane(); return !!(p && p.targetAlt <= 3500); } },
-  { text: 'Шаг 4/6 — веди вдоль оси одной из полос слева направо ►', done: () => { const p = selectedPlane(); if (!p) return false; const r = rwyFor(p); return p.x < r.x1 && Math.abs(p.y - r.y) < 25 && Math.abs(angDiff(p.hdg, r.hdg)) < 20; } },
-  { text: 'Шаг 5/6 — замедли до ≤ 210 узлов кнопкой «−10 узл»', done: () => { const p = selectedPlane(); return !!(p && p.spd <= 210); } },
-  { text: 'Шаг 6/6 — все галочки зелёные справа: жми «ПОСАДКА», сядет сам', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
+  { text: '1/10 ВЫБОР: тапни по самолёту — без него команды не работают', done: () => tutUsed('select') },
+  { text: '2/10 ВЕКТОР: тапни по точке радара — самолёт полетит туда', done: () => tutUsed('vec') },
+  { text: '3/10 ▼ −1000: снижает высоту. К полосе надо ≤ 3500 фт', done: () => { const p = selectedPlane(); return tutUsed('altDn') && !!p && p.targetAlt <= 3500; } },
+  { text: '4/10 ▲ +1000: поднимает. Чтобы развести борта при конфликте ⚠', done: () => tutUsed('altUp') },
+  { text: '5/10 −10 узл: снижает скорость. К полосе надо ≤ 210 узл', done: () => { const p = selectedPlane(); return tutUsed('spdDn') && !!p && p.spd <= 210; } },
+  { text: '6/10 +10 узл: поднимает скорость — быстрее уйти из опасной зоны', done: () => tutUsed('spdUp') },
+  { text: '7/10 Веди вдоль оси полосы слева направо (курс ► на восток)', done: () => { const p = selectedPlane(); if (!p) return false; const r = rwyFor(p); return p.x < r.x1 && Math.abs(p.y - r.y) < 25 && Math.abs(angDiff(p.hdg, r.hdg)) < 20; } },
+  { text: '8/10 Панель справа: все 5 галочек должны стать зелёными ✓', done: () => { const p = selectedPlane(); return !!p && allChecksGreen(p); } },
+  { text: '9/10 ПОСАДКА: допуск — дальше сядет сам по глиссаде', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
+  { text: '10/10 ПАУЗА/ЗАНОВО/ЗВУК внизу. Столкновение — конец игры', done: () => false, timed: true },
 ];
 
 function reset() {
@@ -187,11 +201,11 @@ function start() {
 function startTutorial() {
   reset();
   G.state = 'playing';
-  G.tut = { step: 0, done: false };
+  G.tut = { step: 0, done: false, used: {}, stepStart: 0, doneAt: 0 };
   spawnPlane();
   const tp = G.planes[0];
   if (tp) { tp.alt = tp.targetAlt = 9000; tp.spd = tp.targetSpd = 180; }
-  toast('Обучение: следуй подсказке сверху радара', 'info');
+  toast('Обучение: 10 шагов, следуй подсказке сверху радара', 'info');
   beep(520, 0.15, 'sine', 0.05);
 }
 
@@ -249,6 +263,7 @@ function cmdAlt(d) {
   const p = selectedPlane();
   if (!p || p.state !== 'inbound') return;
   p.targetAlt = clamp(p.targetAlt + d, 500, 40000);
+  if (G.tut && !G.tut.done) G.tut.used[d > 0 ? 'altUp' : 'altDn'] = true;
   beep(440, 0.05, 'square', 0.03);
 }
 
@@ -256,6 +271,7 @@ function cmdSpd(d) {
   const p = selectedPlane();
   if (!p || p.state !== 'inbound') return;
   p.targetSpd = clamp(p.targetSpd + d, 100, 320);
+  if (G.tut && !G.tut.done) G.tut.used[d > 0 ? 'spdUp' : 'spdDn'] = true;
   beep(440, 0.05, 'square', 0.03);
 }
 
@@ -263,6 +279,7 @@ function cmdVector(x, y) {
   const p = selectedPlane();
   if (!p || p.state !== 'inbound') return;
   p.vec = { x, y };
+  if (G.tut && !G.tut.done) G.tut.used.vec = true;
 }
 
 function glideFtPerPx() { return LAND_DESCENT / (150 * PX_PER_KT); }
@@ -348,13 +365,15 @@ function update(dt) {
     const alive = G.planes.some(p => p.state === 'inbound' || p.state === 'landing' || p.state === 'rolling');
     if (!alive) spawnPlane();
     const step = TUT_STEPS[G.tut.step];
-    if (step && step.done()) {
+    if (step && (step.done() || (step.timed && G.time - G.tut.stepStart > 5))) {
       G.tut.step++;
+      G.tut.stepStart = G.time;
       if (G.tut.step >= TUT_STEPS.length) {
         G.tut.done = true;
+        G.tut.doneAt = G.time;
         G.score += 50;
         localStorage.setItem(TUT_KEY, '1');
-        toast('Обучение пройдено! Бонус +50. Дальше — обычная смена.', 'ok');
+        toast('Обучение окончено! +50. Удачи в реальной работе, диспетчер!', 'ok');
         chime();
       } else {
         beep(880, 0.1, 'sine', 0.05);
@@ -805,6 +824,20 @@ function drawTutorial() {
   }
 }
 
+function drawCongrats() {
+  if (!G.tut || !G.tut.done) return;
+  const el = G.time - (G.tut.doneAt || 0);
+  if (el > 6) return;
+  ctx.globalAlpha = clamp(el > 5 ? 1 - (el - 5) : 1, 0, 1);
+  ctx.fillStyle = 'rgba(4, 30, 14, 0.92)';
+  ctx.fillRect(0, RH / 2 - 65, VW, 130);
+  ctx.strokeStyle = '#5eff8a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(5.5, RH / 2 - 60.5, VW - 11, 121);
+  centerText(['ОБУЧЕНИЕ ОКОНЧЕНО!', 'Удачи в реальной работе,', 'диспетчер!  (+50 бонусов)'], RH / 2 - 28, 28, 20, '#5eff8a');
+  ctx.globalAlpha = 1;
+}
+
 function fmtTime(t) {
   const m = Math.floor(t / 60), s = Math.floor(t % 60);
   return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
@@ -996,6 +1029,7 @@ function draw() {
   drawEffects();
   drawToasts();
   drawTutorial();
+  drawCongrats();
   drawSelBox();
   if (G.state === 'menu') drawMenu();
   else if (G.state === 'paused') drawPause();
@@ -1037,6 +1071,7 @@ function handleTap(clientX, clientY) {
   }
   if (hit) {
     G.selected = hit.id;
+    if (G.tut && !G.tut.done) G.tut.used.select = true;
     beep(700, 0.04, 'square', 0.03);
     if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(15);
   } else if (selectedPlane()) {
