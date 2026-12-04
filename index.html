@@ -215,7 +215,7 @@ function tutMakePlane(o) {
   G.planes.push(p);
   return p;
 }
-function tutHome() { return { x: Math.round(W * 0.30), y: Math.round(RH * 0.33) }; }
+function tutHome() { return { x: Math.round(W * 0.30), y: Math.round(RH * 0.55) }; }
 function tutSpawnPlayer(o) {   // учебный борт игрока — всегда в одном и том же месте, в паузе
   const h = tutHome();
   return tutMakePlane(Object.assign({ x: h.x, y: h.y, hdg: 0, alt: 9000, targetAlt: 9000, spd: 180, targetSpd: 180, cs: 'AERO 101', tutDemo: true }, o || {}));
@@ -1460,27 +1460,29 @@ function drawTutorial() {
   if (!step) return;
   const big = W > 500;
   const fs = big ? 12 : 11;
-  const maxChars = Math.floor((W - 60) / (big ? 6.6 : 6.2));
-  const lines = ['Шаг ' + (st.step + 1) + '/' + TUT_STEPS.length + ' — ' + step.title];
-  for (const l of step.lines) for (const w of wrapText(l, maxChars)) lines.push(w);
-  if (st.phase === 'brief') lines.push('⏸ ПАУЗА — интервал: читаем, чему сейчас учимся…');
-  else if (st.phase === 'wait') lines.push('▶ ДЕЙСТВУЙ: ' + step.hint);
-  else if (st.phase === 'praise') lines.push('✔ Молодец! Смотрим результат…');
-  else if (st.phase === 'live') lines.push('▶ Практика: выполняй задание!');
-  const lh = big ? 15 : 14, pad = 9;
-  const h = pad * 2 + lines.length * lh;
-  const y0 = HUD_H + 6;
-  ctx.fillStyle = st.phase === 'praise' ? 'rgba(6, 42, 18, 0.93)' : 'rgba(4, 30, 14, 0.90)';
-  ctx.fillRect(16, y0, W - 32, h);
+  const maxChars = Math.floor((W - 64) / (big ? 7.4 : 6.8));
+  const raw = ['Шаг ' + (st.step + 1) + '/' + TUT_STEPS.length + ' — ' + step.title];
+  for (const l of step.lines) raw.push(l);
+  if (st.phase === 'brief') raw.push('⏸ ПАУЗА — интервал: читаем, чему сейчас учимся…');
+  else if (st.phase === 'wait') raw.push('▶ ДЕЙСТВУЙ: ' + step.hint);
+  else if (st.phase === 'praise') raw.push('✔ Молодец! Смотрим результат…');
+  else if (st.phase === 'live') raw.push('▶ Практика: выполняй задание!');
+  const lines = [];
+  for (const l of raw) for (const w of wrapText(l, maxChars)) lines.push(w);   // весь текст в рамках, ничего не вылезает
+  const lh = big ? 15 : 14, pad = 8;
+  const bw = W - 24, bh = pad * 2 + lines.length * lh;
+  const x0 = 12, y0 = HUD_H + 4;   // рамка как можно выше, под HUD — борт виден ниже
+  ctx.fillStyle = st.phase === 'praise' ? 'rgba(6, 42, 18, 0.94)' : 'rgba(4, 30, 14, 0.92)';
+  ctx.fillRect(x0, y0, bw, bh);
   ctx.strokeStyle = st.phase === 'praise' ? '#5eff8a' : (st.phase === 'wait' ? '#ffd23a' : '#2c7a45');
-  ctx.lineWidth = st.phase === 'wait' ? 2 : 1;
-  ctx.strokeRect(16.5, y0 + 0.5, W - 33, h - 1);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x0 + 1, y0 + 1, bw - 2, bh - 2);
   ctx.font = fs + 'px monospace';
   ctx.textAlign = 'left';
   let y = y0 + pad + fs;
   for (let i = 0; i < lines.length; i++) {
     ctx.fillStyle = i === 0 ? '#ffd23a' : (i === lines.length - 1 && st.phase !== 'brief' ? '#5eff8a' : '#cfe8d8');
-    ctx.fillText(lines[i], 26, y);
+    ctx.fillText(lines[i], x0 + 12, y);
     y += lh;
   }
   ctx.lineWidth = 1;
@@ -1627,19 +1629,39 @@ function centerText(lines, y0, lineH, size, color) {
 function drawMenu() {
   ctx.fillStyle = 'rgba(2, 6, 2, 0.82)';
   ctx.fillRect(0, 0, W, RH);
-    centerText([
-    'Сажайте прилетающие борта: RWY 09L — гражданские, RWY 09R — военные (заход с запада ►).',
-    '🚨 SOS-борт (экстренный вызов) — первым на аварийную RWY 09E (внизу), у вас 30 секунд!',
+  const big = W > 500;
+  const raw = [
+    'Сажай борта: RWY 09L — гражданские, RWY 09R — военные (заход с запада ► на восток).',
+    '🚨 SOS-борт (экстренный вызов) — первым на аварийной RWY 09E (внизу), у вас 30 секунд!',
     'Модели ВС: Cessna 172 · Airbus A320/A380 · Boeing 747-8F / An-124 ·',
     'Eurofighter Typhoon / Mirage 2000 / Saab Gripen (истребители — только 09R).',
     'C-17 Globemaster / Il-76 — военные грузовые (тоже 09R).',
-    'Выберите ВС кликом, задайте вектор, курс, высоту и скорость клавишами W/S и A/D.',
+    'Выбирайте ВС кликом, задавайте вектор, курс, высоту и скорость.',
     'Допуск к посадке: нос полосы, курс на восток ►, высота ≤ 3500 фт, скорость ≤ 210 уз.',
-    'Столкновение — конец смены. Уход борта за пределы обзора не засчитывается.',
+    'Столкновение — конец смены. Уход борта за радар не засчитывается.',
     '',
     'КЛИК ПО РАДАРУ, ЧТОБЫ НАЧАТЬ СМЕНУ',
-    '(при первом запуске — обучение в 10 шагов; кнопка «ОБУЧЕНИЕ» — внизу)',
-  ], 250, 24, 14, '#c8ffd8');
+    '(при первом запуске — обучение в 12 шагов; кнопка «ОБУЧЕНИЕ» — внизу)',
+  ];
+  const fs = big ? 14 : 11, lh = big ? 22 : 16;
+  const maxChars = Math.floor((W - (big ? 100 : 80)) / (big ? 8.6 : 6.8));
+  const lines = [];
+  for (const l of raw) for (const w of wrapText(l, maxChars)) lines.push(w);
+  const bw = W - (big ? 60 : 32), bh = lines.length * lh + 26;
+  const x0 = (big ? 30 : 16), y0 = big ? 92 : 80;   // блок повыше — внизу виден радар с полосами
+  ctx.fillStyle = 'rgba(4, 24, 12, 0.92)';
+  ctx.fillRect(x0, y0, bw, bh);
+  ctx.strokeStyle = '#2c7a45';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x0 + 1, y0 + 1, bw - 2, bh - 2);
+  ctx.font = fs + 'px monospace';
+  ctx.textAlign = 'center';
+  lines.forEach((ln, i) => {
+    ctx.fillStyle = i >= lines.length - 2 ? '#ffd23a' : '#c8ffd8';
+    ctx.fillText(ln, W / 2, y0 + (big ? 20 : 17) + i * lh);
+  });
+  ctx.textAlign = 'left';
+  ctx.lineWidth = 1;
 }
 
 function drawPause() {
