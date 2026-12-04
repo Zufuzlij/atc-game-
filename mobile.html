@@ -299,7 +299,7 @@ function restart() {
 function startTutorial() {
   reset();
   G.state = 'playing';
-  G.tut = { step: 0, done: false, used: {}, stepStart: 0, doneAt: 0 };
+  G.tut = { step: 0, done: false, used: {}, stepStart: 0, doneAt: 0, waitUntil: 0 };
   spawnPlane();
   const tp = G.planes[0];
   if (tp) { tp.alt = tp.targetAlt = 9000; tp.spd = tp.targetSpd = 180; }
@@ -501,9 +501,11 @@ function update(dt) {
     if (!alive) { spawnPlane(); const np = G.planes[G.planes.length - 1];
       if (np) { np.tutScenery = true; np.vec = { x: VW + 400, y: np.y }; np.spd = np.targetSpd = 200; np.targetAlt = 9000; } }
     const step = TUT_STEPS[G.tut.step];
-    if (step && (step.done() || (step.timed && G.time - G.tut.stepStart > (step.secs || 5)))) {
+    if (step && G.time >= (G.tut.waitUntil || 0) && (step.done() || (step.timed && G.time - G.tut.stepStart > (step.secs || 5)))) {
       G.tut.step++;
       G.tut.stepStart = G.time;
+      G.tut.waitUntil = G.time + 2.2;   // «Молодец!» + пауза перед следующим заданием
+      if (G.tut.step >= 7) tutClearObstacles();
       const ns = TUT_STEPS[G.tut.step];
       if (ns && ns.enter) ns.enter();
       if (G.tut.step >= TUT_STEPS.length) {
@@ -515,7 +517,7 @@ function update(dt) {
         chime();
       } else {
         beep(880, 0.1, 'sine', 0.05);
-        toast('Шаг пройден!', 'ok');
+        toast('✔ Молодец! Следующее задание через пару секунд…', 'ok');
       }
     }
   }
@@ -1332,10 +1334,11 @@ function drawTutorial() {
   ctx.moveTo(0, 26.5);
   ctx.lineTo(VW, 26.5);
   ctx.stroke();
-  ctx.fillStyle = '#ffe9a8';
+  const waiting = G.time < (G.tut.waitUntil || 0);
+  ctx.fillStyle = waiting ? '#5eff8a' : '#ffe9a8';
   ctx.font = '11px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(step.text, VW / 2, 18);
+  ctx.fillText(waiting ? '✔ Молодец! Сейчас следующее задание…' : step.text, VW / 2, 18);
   ctx.textAlign = 'left';
   if (G.tut.step === 0 && G.planes[0]) {
     const p = G.planes[0];
