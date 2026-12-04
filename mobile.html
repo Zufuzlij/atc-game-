@@ -123,7 +123,6 @@ const G = {
   conflicts: new Set(),
   booms: [],
   missiles: [],
-  banner: null,
   dyingT: 0,
   lastWarnBeep: 0,
   nextId: 1,
@@ -175,7 +174,7 @@ function resolveEmergency(p) {
     p.targetAlt = 12000;
     p.vec = { x: (p.x < AIRPORT.x ? -400 : VW + 400), y: p.y };
     toast('!!! ' + p.cs + ' УГНАН! Команды не работают — на перехват вылетают истребители!', 'bad');
-    G.banner = { text: '🚨 УГОН ' + p.cs + '! Вылетела группа истребителей!', until: G.time + 4 };
+    toast('🚨 УГОН ' + p.cs + '! Вылетела группа истребителей!', 'bad');
     beep(700, 0.15, 'square', 0.08);
     launchHunters(p);
   } else {
@@ -282,7 +281,6 @@ function reset() {
   G.conflicts = new Set();
   G.booms = [];
   G.missiles = [];
-  G.banner = null;
   G.dyingT = 0;
   G.nextId = 1;
   G.tut = null;
@@ -1155,7 +1153,7 @@ function launchHunters(p) {
       x: spots[i].x, y: spots[i].y, hdg: 90,
       alt: p.alt, targetAlt: p.alt, spd: 320, targetSpd: 320, state: 'inbound', vec: { x: p.x, y: p.y }, flare: 0, rwy: null, hunter: p.id });
   }
-  G.banner = { text: '🚨 На перехват ' + p.cs + ' вылетели 3 истребителя!', until: G.time + 4 };
+  toast('🚨 На перехват ' + p.cs + ' вылетели 3 истребителя!', 'bad');
   toast('!!! Истребители с ракетами на перехвате ' + p.cs + ' — следите за небом!', 'bad');
   beep(500, 0.2, 'square', 0.09);
 }
@@ -1182,7 +1180,7 @@ function updateMissiles(dt) {
         t.shotDown = true;
         G.score = Math.max(0, G.score - 200);
         toast('Ракета поразила ' + t.cs + '!', 'bad');
-        G.banner = { text: '🚨 Угроза устранена: ' + t.cs + ' сбит ракетой! (−200)', until: G.time + 5 };
+        toast('🚨 Угроза устранена: ' + t.cs + ' сбит ракетой! (−200)', 'bad');
         toast('Вам не удалось посадить ' + t.cs + ' вовремя — группа истребителей устранила угрозу ракетой! (−200)', 'bad');
         spawnBoom(t.x, t.y);
         for (let i = 0; i < 6; i++) G.effects.push({ x: t.x, y: t.y, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 20, t: 0, life: 1 + Math.random(), size: 3 + Math.random() * 3, fire: true });
@@ -1360,23 +1358,6 @@ function drawTutorial() {
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.stroke();
   }
-}
-
-function drawBanner() {
-  if (!G.banner || G.time > G.banner.until) return;
-  const a = clamp((G.banner.until - G.time) / 0.5, 0, 1);
-  ctx.globalAlpha = a;
-  const bw = Math.min(VW - 40, ctx.measureText(G.banner.text).width + 36);
-  ctx.fillStyle = 'rgba(40, 8, 4, 0.88)';
-  ctx.fillRect((VW - bw) / 2, RH / 2 - 22, bw, 34);
-  ctx.strokeStyle = '#ff5a4a';
-  ctx.strokeRect((VW - bw) / 2 + 0.5, RH / 2 - 21.5, bw - 1, 33);
-  ctx.fillStyle = '#ffc9b8';
-  ctx.font = 'bold 13px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(G.banner.text, VW / 2, RH / 2 + 4);
-  ctx.textAlign = 'left';
-  ctx.globalAlpha = 1;
 }
 
 function drawCongrats() {
@@ -1595,7 +1576,6 @@ function draw() {
   drawToasts();
   drawTutorial();
   drawCongrats();
-  drawBanner();
   drawSelBox();
   if (G.state === 'menu') drawMenu();
   else if (G.state === 'paused') drawPause();
