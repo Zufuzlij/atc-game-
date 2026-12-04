@@ -79,18 +79,19 @@ const TURN_RATE = 60;
 const CLIMB_RATE = 2200;
 const LAND_DESCENT = 1200;
 const ACCEL = 20;
-const PX_PER_KT = 0.35;
+const PX_PER_KT = 0.32;          // медленнее темп
 const MIN_SEP = 22;
 const WARN_SEP = 42;
 const VERT_SEP = 1000;
 
 const TUT_KEY = 'atc_tut_done_m';
 
-// типы воздушных судов
+// типы ВС: силуэт, размер, цвет, скорости, очки, позывные
 const TYPES = {
+  light: { scale: 0.70, color: '#ff7b7b', spdMin: 90,  spdMax: 140, score: 80,  prefixes: ['RA', 'RF', 'YL'] },
   pax:   { scale: 1.35, color: '#8fd0ff', spdMin: 150, spdMax: 200, score: 100, prefixes: ['AFL', 'S7', 'UTA', 'VKO', 'SVO'] },
-  cargo: { scale: 1.15, color: '#ffb347', spdMin: 140, spdMax: 190, score: 120, prefixes: ['ABW', 'VDA', 'CGO'] },
-  mil:   { scale: 0.80, color: '#c8d6b0', spdMin: 220, spdMax: 300, score: 150, prefixes: ['VVS'] },
+  cargo: { scale: 1.25, color: '#ffb347', spdMin: 140, spdMax: 190, score: 120, prefixes: ['ABW', 'VDA', 'CGO'] },
+  mil:   { scale: 0.95, color: '#c8d6b0', spdMin: 220, spdMax: 300, score: 150, prefixes: ['VVS'] },
 };
 
 const G = {
@@ -102,7 +103,6 @@ const G = {
   score: 0,
   best: parseInt(localStorage.getItem('atc_best_m') || '0', 10),
   landed: 0,
-  missed: 0,
   streak: 0,
   time: 0,
   level: 1,
@@ -167,11 +167,10 @@ function reset() {
   G.selected = null;
   G.score = 0;
   G.landed = 0;
-  G.missed = 0;
   G.streak = 0;
   G.time = 0;
   G.level = 1;
-  G.spawnT = 2.5;
+  G.spawnT = 3;
   G.overReason = '';
   G.conflicts = new Set();
   G.nextId = 1;
@@ -221,7 +220,7 @@ function spawnPlane() {
   else { x = 30 + Math.random() * (VW - 60); y = RH + 25; }
 
   const roll = Math.random();
-  const type = roll < 0.5 ? 'pax' : roll < 0.75 ? 'cargo' : 'mil';
+  const type = roll < 0.40 ? 'pax' : roll < 0.60 ? 'cargo' : roll < 0.80 ? 'mil' : 'light';
   const T = TYPES[type];
 
   const hdg = norm(angTo({ x, y }, AIRPORT) + (Math.random() * 40 - 20));
@@ -256,7 +255,7 @@ function cmdAlt(d) {
 function cmdSpd(d) {
   const p = selectedPlane();
   if (!p || p.state !== 'inbound') return;
-  p.targetSpd = clamp(p.targetSpd + d, 120, 320);
+  p.targetSpd = clamp(p.targetSpd + d, 100, 320);
   beep(440, 0.05, 'square', 0.03);
 }
 
@@ -317,20 +316,11 @@ function landSuccess(p) {
 }
 
 function goAround(p) {
+  // просто уходит — без штрафов и счётчиков
   p.state = 'gone';
   p.targetAlt = 4000;
   p.targetSpd = 200;
   p.vec = { x: VW + 100, y: p.y };
-  miss(p.cs + ' ушёл на второй круг');
-}
-
-// уход с радара — только статистика, жизни не снимаем
-function miss(text) {
-  G.missed++;
-  G.streak = 0;
-  if (G.tut && !G.tut.done) G.tut.step = 0;
-  toast(text, 'bad');
-  beep(200, 0.25, 'sawtooth', 0.05);
 }
 
 function removePlane(p) {
@@ -342,16 +332,16 @@ function update(dt) {
   if (G.state !== 'playing') return;
 
   G.time += dt;
-  G.level = 1 + Math.floor(G.time / 30);
+  G.level = 1 + Math.floor(G.time / 45);   // медленнее рост сложности
 
   const tutActive = G.tut && !G.tut.done;
-  const interval = Math.max(2.4, 7.5 - G.level * 0.9);
-  const maxPlanes = Math.min(12, 4 + G.level * 2);
+  const interval = Math.max(3.2, 9.5 - G.level * 0.8);   // медленнее спавн
+  const maxPlanes = Math.min(10, 3 + G.level);
   G.spawnT -= dt;
   const active = G.planes.filter(p => p.state === 'inbound' || p.state === 'landing').length;
   if (!tutActive && G.spawnT <= 0 && active < maxPlanes) {
     spawnPlane();
-    G.spawnT = interval * (0.7 + Math.random() * 0.6);
+    G.spawnT = interval * (0.8 + Math.random() * 0.7);
   }
 
   if (tutActive) {
@@ -429,8 +419,8 @@ function update(dt) {
       }
     }
 
+    // вышел из зоны — просто исчезает, ничего не засчитываем
     if (p.x < -60 || p.x > VW + 60 || p.y < -60 || p.y > RH + 60) {
-      if (p.state === 'inbound') miss(p.cs + ' вышел из зоны без посадки');
       removePlane(p);
     }
   }
@@ -544,53 +534,96 @@ function planeConflict(id) {
   return false;
 }
 
-// минималистичные силуэты по типам (нос в +x)
+// правдоподобные силуэты ВС сверху (нос в +x), s — масштаб
 function planePath(s, type) {
   ctx.beginPath();
-  if (type === 'mil') {
-    ctx.moveTo(13 * s, 0);
-    ctx.lineTo(-3 * s, -2 * s);
-    ctx.lineTo(-9 * s, -9 * s);
-    ctx.lineTo(-6.5 * s, 0);
-    ctx.lineTo(-9 * s, 9 * s);
-    ctx.lineTo(-3 * s, 2 * s);
+  if (type === 'light') {
+    ctx.moveTo(11 * s, 0);
+    ctx.lineTo(8 * s, -1.5 * s);
+    ctx.lineTo(0 * s, -1.4 * s);
+    ctx.lineTo(0 * s, -7.5 * s);
+    ctx.lineTo(-2 * s, -7.5 * s);
+    ctx.lineTo(-2 * s, -1.4 * s);
+    ctx.lineTo(-6 * s, -1.2 * s);
+    ctx.lineTo(-8.5 * s, -3.5 * s);
+    ctx.lineTo(-9.3 * s, -3.5 * s);
+    ctx.lineTo(-7.5 * s, -1 * s);
+    ctx.lineTo(-9 * s, 0);
+    ctx.lineTo(-7.5 * s, 1 * s);
+    ctx.lineTo(-9.3 * s, 3.5 * s);
+    ctx.lineTo(-8.5 * s, 3.5 * s);
+    ctx.lineTo(-6 * s, 1.2 * s);
+    ctx.lineTo(-2 * s, 1.4 * s);
+    ctx.lineTo(-2 * s, 7.5 * s);
+    ctx.lineTo(0 * s, 7.5 * s);
+    ctx.lineTo(0 * s, 1.4 * s);
+    ctx.lineTo(8 * s, 1.5 * s);
+    ctx.closePath();
+  } else if (type === 'mil') {
+    ctx.moveTo(14 * s, 0);
+    ctx.lineTo(6 * s, -1 * s);
+    ctx.lineTo(0 * s, -1 * s);
+    ctx.lineTo(-5.5 * s, -7 * s);
+    ctx.lineTo(-7.5 * s, -7 * s);
+    ctx.lineTo(-6.5 * s, -0.9 * s);
+    ctx.lineTo(-9 * s, -0.8 * s);
+    ctx.lineTo(-11 * s, -3.8 * s);
+    ctx.lineTo(-12 * s, -3.8 * s);
+    ctx.lineTo(-10 * s, -0.6 * s);
+    ctx.lineTo(-11.5 * s, 0);
+    ctx.lineTo(-10 * s, 0.6 * s);
+    ctx.lineTo(-12 * s, 3.8 * s);
+    ctx.lineTo(-11 * s, 3.8 * s);
+    ctx.lineTo(-9 * s, 0.8 * s);
+    ctx.lineTo(-6.5 * s, 0.9 * s);
+    ctx.lineTo(-7.5 * s, 7 * s);
+    ctx.lineTo(-5.5 * s, 7 * s);
+    ctx.lineTo(0 * s, 1 * s);
+    ctx.lineTo(6 * s, 1 * s);
     ctx.closePath();
   } else if (type === 'cargo') {
-    ctx.moveTo(12 * s, 0);
-    ctx.lineTo(8 * s, -2 * s);
-    ctx.lineTo(2 * s, -2 * s);
-    ctx.lineTo(2 * s, -9 * s);
-    ctx.lineTo(-1 * s, -9 * s);
-    ctx.lineTo(-1 * s, -2 * s);
-    ctx.lineTo(-8 * s, -2 * s);
-    ctx.lineTo(-10 * s, -5 * s);
-    ctx.lineTo(-11 * s, -5 * s);
-    ctx.lineTo(-9 * s, -2 * s);
-    ctx.lineTo(-9 * s, 2 * s);
-    ctx.lineTo(-11 * s, 5 * s);
-    ctx.lineTo(-10 * s, 5 * s);
-    ctx.lineTo(-8 * s, 2 * s);
-    ctx.lineTo(-1 * s, 2 * s);
-    ctx.lineTo(-1 * s, 9 * s);
-    ctx.lineTo(2 * s, 9 * s);
-    ctx.lineTo(2 * s, 2 * s);
-    ctx.lineTo(8 * s, 2 * s);
+    ctx.moveTo(13 * s, 0);
+    ctx.lineTo(9 * s, -2.6 * s);
+    ctx.lineTo(1 * s, -2.4 * s);
+    ctx.lineTo(1 * s, -9 * s);
+    ctx.lineTo(-2 * s, -9 * s);
+    ctx.lineTo(-2 * s, -2.4 * s);
+    ctx.lineTo(-8 * s, -2.4 * s);
+    ctx.lineTo(-11 * s, -5.5 * s);
+    ctx.lineTo(-12 * s, -5.5 * s);
+    ctx.lineTo(-10 * s, -2.2 * s);
+    ctx.lineTo(-12.5 * s, 0);
+    ctx.lineTo(-10 * s, 2.2 * s);
+    ctx.lineTo(-12 * s, 5.5 * s);
+    ctx.lineTo(-11 * s, 5.5 * s);
+    ctx.lineTo(-8 * s, 2.4 * s);
+    ctx.lineTo(-2 * s, 2.4 * s);
+    ctx.lineTo(-2 * s, 9 * s);
+    ctx.lineTo(1 * s, 9 * s);
+    ctx.lineTo(1 * s, 2.4 * s);
+    ctx.lineTo(9 * s, 2.6 * s);
     ctx.closePath();
   } else {
-    ctx.moveTo(12 * s, 0);
-    ctx.lineTo(3 * s, -1.7 * s);
-    ctx.lineTo(-3 * s, -8 * s);
-    ctx.lineTo(-5.5 * s, -8 * s);
-    ctx.lineTo(-3 * s, -1.7 * s);
-    ctx.lineTo(-8 * s, -4.5 * s);
-    ctx.lineTo(-9.5 * s, -4.5 * s);
-    ctx.lineTo(-6.5 * s, 0);
-    ctx.lineTo(-9.5 * s, 4.5 * s);
-    ctx.lineTo(-8 * s, 4.5 * s);
-    ctx.lineTo(-3 * s, 1.7 * s);
-    ctx.lineTo(-5.5 * s, 8 * s);
-    ctx.lineTo(-3 * s, 8 * s);
-    ctx.lineTo(3 * s, 1.7 * s);
+    ctx.moveTo(15 * s, 0);
+    ctx.lineTo(10 * s, -1.5 * s);
+    ctx.lineTo(2 * s, -1.4 * s);
+    ctx.lineTo(-2.5 * s, -8.5 * s);
+    ctx.lineTo(-5.5 * s, -8.5 * s);
+    ctx.lineTo(-4.5 * s, -1.2 * s);
+    ctx.lineTo(-8 * s, -1.1 * s);
+    ctx.lineTo(-10 * s, -4.8 * s);
+    ctx.lineTo(-11.8 * s, -4.8 * s);
+    ctx.lineTo(-10.2 * s, -0.9 * s);
+    ctx.lineTo(-12 * s, 0);
+    ctx.lineTo(-10.2 * s, 0.9 * s);
+    ctx.lineTo(-11.8 * s, 4.8 * s);
+    ctx.lineTo(-10 * s, 4.8 * s);
+    ctx.lineTo(-8 * s, 1.1 * s);
+    ctx.lineTo(-4.5 * s, 1.2 * s);
+    ctx.lineTo(-5.5 * s, 8.5 * s);
+    ctx.lineTo(-2.5 * s, 8.5 * s);
+    ctx.lineTo(2 * s, 1.4 * s);
+    ctx.lineTo(10 * s, 1.5 * s);
     ctx.closePath();
   }
 }
@@ -600,6 +633,7 @@ function drawPlane(p) {
   const inConflict = planeConflict(p.id);
   const blink = inConflict && Math.floor(G.time * 4) % 2 === 0;
   const T = TYPES[p.type];
+  const s = T.scale * 0.9;
 
   let color = T.color;
   if (p.state === 'landing') color = '#ffd23a';
@@ -635,8 +669,26 @@ function drawPlane(p) {
   ctx.rotate(p.hdg * Math.PI / 180);
   if (p.flare) ctx.rotate(-p.flare * 0.15);
   ctx.fillStyle = color;
-  planePath(T.scale * 0.9, p.type);
+  planePath(s, p.type);
   ctx.fill();
+  if (p.type === 'light') {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(12.5 * s, -3 * s);
+    ctx.lineTo(12.5 * s, 3 * s);
+    ctx.stroke();
+  } else if (p.type === 'pax') {
+    ctx.beginPath();
+    ctx.arc(-0.5 * s, -4.6 * s, 1.3 * s, 0, Math.PI * 2);
+    ctx.arc(-0.5 * s, 4.6 * s, 1.3 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.type === 'mil') {
+    ctx.beginPath();
+    ctx.arc(-6.5 * s, -6.2 * s, 0.9 * s, 0, Math.PI * 2);
+    ctx.arc(-6.5 * s, 6.2 * s, 0.9 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
   if (isSel) {
@@ -649,8 +701,8 @@ function drawPlane(p) {
   ctx.font = '9px monospace';
   ctx.fillStyle = color;
   const fl = Math.round(p.alt / 100);
-  ctx.fillText(p.cs, p.x + 13, p.y - 6);
-  ctx.fillText('FL' + fl + ' ' + Math.round(p.spd), p.x + 13, p.y + 4);
+  ctx.fillText(p.cs, p.x + 14, p.y - 6);
+  ctx.fillText('FL' + fl + ' ' + Math.round(p.spd), p.x + 14, p.y + 4);
 }
 
 function drawEffects() {
@@ -770,8 +822,7 @@ function drawHUD() {
   const row1 = [
     ['СЧЁТ ', G.score, 8, '#5eff8a'],
     ['СЕЛО ', G.landed, 105, '#5eff8a'],
-    ['Мимо ', G.missed, 185, '#8fa8ff'],
-    ['СЕРИЯ ', G.streak, 255, '#ffd23a'],
+    ['СЕРИЯ ', G.streak, 190, '#ffd23a'],
   ];
   const row2 = [
     ['ВРЕМЯ ', fmtTime(G.time), 8, '#5eff8a'],
@@ -842,7 +893,7 @@ function drawPanel() {
   ctx.font = '11px monospace';
   ctx.fillStyle = '#ffe9a8';
   if (p) {
-    const typeName = p.type === 'pax' ? 'лайнер' : p.type === 'cargo' ? 'грузовик' : 'истребитель';
+    const typeName = { light: 'лёгкий', pax: 'лайнер', cargo: 'грузовик', mil: 'истребитель' }[p.type];
     ctx.fillText(p.cs + ' (' + typeName + ') — ' + (p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'на посадке RWY' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробегает' : 'уходит'), 10, PANEL_Y + 16);
     ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + '  ' + Math.round(p.spd) + '→' + Math.round(p.targetSpd) + ' узл', 10, PANEL_Y + 31);
   } else {
@@ -868,8 +919,8 @@ function drawPanel() {
   ctx.fillStyle = '#6fae83';
   ctx.font = '10px monospace';
   ctx.fillText('RWY 09L/09R: заход слева ► на восток, ≤3500 фт, ≤210 узл.', 10, PANEL_Y + 212);
-  ctx.fillText('Столкновение — конец игры. Улетевший борт — без штрафа.', 10, PANEL_Y + 226);
-  ctx.fillText('Типы: голубой лайнер · янтарный грузовик · хаки истребитель.', 10, PANEL_Y + 240);
+  ctx.fillText('Столкновение — конец игры. Пролетевший мимо — без последствий.', 10, PANEL_Y + 226);
+  ctx.fillText('Типы: красный лёгкий · голубой лайнер · янтарный грузовик · хаки истребитель.', 10, PANEL_Y + 240);
 }
 
 function centerText(lines, y0, lineH, size, color) {
@@ -888,14 +939,14 @@ function drawMenu() {
     'Сажай борта на RWY 09L / 09R:',
     'заход с запада слева, курс ► на восток,',
     'высота ≤ 3500 фт, скорость ≤ 210 узл.',
-    'Типы: лайнер / грузовик / истребитель.',
+    'Типы: лёгкий / лайнер / грузовик / истребитель.',
     '',
     'Тапни по борту — выбрать,',
     'тапни по радару — вектор на точку,',
     'кнопки внизу — высота и скорость.',
     '',
     'Столкновение — конец игры.',
-    'Улетевший борт — без штрафа.',
+    'Пролетевший мимо — ничего страшного.',
     '',
     'ТАПНИ ПО РАДАРУ, ЧТОБЫ НАЧАТЬ',
     '(при первом запуске — обучение)',
@@ -915,7 +966,7 @@ function drawOver() {
   const reasonLines = wrapText(G.overReason, 34);
   centerText(reasonLines, 180, 18, 12, '#ffb0b0');
   centerText([
-    'Счёт: ' + G.score + '  Село: ' + G.landed + '  Мимо: ' + G.missed,
+    'Счёт: ' + G.score + '  Село: ' + G.landed,
     'Рекорд: ' + G.best,
     '',
     'Кнопка «ЗАНОВО» внизу — новая смена',
