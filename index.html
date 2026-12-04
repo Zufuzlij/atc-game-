@@ -141,7 +141,7 @@ function resolveEmergency(p) {
     // УГОН: команды бесполезны, борт рвётся прочь — и СРАЗУ на глазах вылетают истребители
     p.hijacked = true;
     p.emT = 1e9;
-    p.targetSpd = 240;
+    p.targetSpd = 210;
     p.targetAlt = 8000;
     p.hijackT = 0;
     p.hijackSince = G.time;
@@ -161,58 +161,81 @@ function resolveEmergency(p) {
   }
 }
 
-function tutClearObstacles() {
-  for (const z of G.planes) if (z.tutObstacle) { z.tutObstacle = false; removePlane(z); }   // учебная помеха исчезает
+// ==================== ОБУЧЕНИЕ v2: пошаговое, с паузой-интервалом ====================
+// Каждый шаг: enter() спавнит учебный борт игрока в ЗАМОРОЖЕННОМ мире рядом со
+// вспомогательным бортом -> фаза brief (пауза-интервал: читаем, чему учимся) ->
+// wait (ждём нужное нажатие, мир стоит) или live (практика) ->
+// «✔ Молодец!» 2.2с (мир живой — видно эффект) -> следующий шаг.
+function tutNote(kind) {
+  const st = G.tut;
+  if (!st || st.done) return;
+  const step = TUT_STEPS[st.step];
+  if (step && step.kind === 'press' && step.want === kind && st.phase === 'wait') tutPraise(step);
 }
-function tutSpawnObstacle() {   // помеха на том же эшелоне — надо обойти
-  tutClearObstacles();
-  const p = selectedPlane() || G.planes.find(q => q.state === 'inbound');
-  if (!p) return;
-  spawnPlane();
-  const q = G.planes[G.planes.length - 1];
-  const ang = Math.random() * Math.PI * 2;
-  q.x = clamp(p.x + Math.cos(ang) * 260, 40, W - 40);
-  q.y = clamp(p.y + Math.sin(ang) * 260, 40, RH - 40);
-  q.alt = q.targetAlt = p.alt;
-  q.hdg = norm(angTo(q, p) + 50);   // пересекающий курс, не в лоб
-  q.spd = q.targetSpd = 150;
-  q.vec = null;
-  q.tutObstacle = true;
-  toast('⚠ Рядом борт на том же эшелоне — обойдите, избегайте столкновения!', 'bad');
+function tutPraise(step) {
+  const st = G.tut;
+  st.phase = 'praise';
+  st.phaseStart = G.time;
+  st.frozen = false;   // короткое live: видно результат действия игрока
+  toast('✔ Молодец! ' + (step.praise || ''), 'ok');
+  beep(880, 0.12, 'sine', 0.06);
 }
-function tutSpawnConflict() {
-  tutClearObstacles();
-  for (const z of G.planes) if (z.tutDemo) removePlane(z);   // старая демо-пара, если респавн
-  spawnPlane();
-  const p = G.planes[G.planes.length - 1];
-  spawnPlane();
-  const q = G.planes[G.planes.length - 1];
-  const bx = clamp(p.x, 140, W - 180), by = clamp(p.y, 140, RH - 140);
-  p.x = bx; p.y = by; q.x = bx + 36; q.y = by;
-  p.alt = q.alt = p.targetAlt = q.targetAlt = Math.max(p.alt, 4000);
-  p.hdg = q.hdg = 0;
-  p.spd = p.targetSpd = 0; q.spd = q.targetSpd = 0; p.vec = null; q.vec = null;   // зависают рядом — конфликт
-  p.tutDemo = true; q.tutDemo = true;
-  G.selected = p.id;
-  toast('⚠ Конфликт! Разведите борта сами: W/S, A/D или вектор', 'bad');
+function tutAdvance() {
+  const st = G.tut;
+  st.step++;
+  st.phaseStart = G.time;
+  if (st.step >= TUT_STEPS.length) {
+    st.done = true;
+    st.doneAt = G.time;
+    st.frozen = false;
+    G.score += 50;
+    localStorage.setItem(TUT_KEY, '1');
+    toast('ОБУЧЕНИЕ ОКОНЧЕНО! +50. Удачи в реальной работе, диспетчер!', 'ok');
+    chime();
+    return;
+  }
+  const ns = TUT_STEPS[st.step];
+  st.phase = 'brief';
+  st.frozen = true;
+  st.conflictSeen = false;
+  G.selected = null;
+  if (ns.enter) ns.enter();
+  beep(660, 0.1, 'sine', 0.05);
 }
-function tutSpawnSOS() {
-  for (const z of G.planes) if (!z.emergency && z.state === 'inbound') { z.spd = z.targetSpd = 200; z.targetAlt = 9000; z.vec = { x: W + 400, y: z.y }; }
-  spawnPlane();
-  const q = G.planes[G.planes.length - 1];
-  const r = RWYS[2];
-  if (q) { q.emergency = true; q.emReason = 'теракт на борту'; q.emT = 60; q.faulty = false;
-    q.x = r.x1 - 220; q.y = r.y; q.hdg = 0; q.alt = q.targetAlt = 6000; q.spd = q.targetSpd = 200; q.vec = null; }
-  G.selected = q.id;
+function tutClearDemo() {
+  for (const z of [...G.planes]) if (z.tutDemo || z.tutObstacle || z.tutScenery || z.hunter) removePlane(z);
+  G.missiles = [];
 }
+function tutMakePlane(o) {
+  const p = Object.assign({
+    id: G.nextId++, cs: 'AERO' + (100 + (G.nextId % 900)), type: 'pax', model: 'Airbus A320', shape: 'a320', scale: 1.35,
+    x: 0, y: 0, hdg: 0, alt: 8000, targetAlt: 8000, spd: 180, targetSpd: 180,
+    state: 'inbound', vec: null, flare: 0, rwy: null, emergency: false, emReason: null, emT: 0, faulty: false,
+  }, o);
+  G.planes.push(p);
+  return p;
+}
+function tutHome() { return { x: Math.round(W * 0.30), y: Math.round(RH * 0.33) }; }
+function tutSpawnPlayer(o) {   // учебный борт игрока — всегда в одном и том же месте, в паузе
+  const h = tutHome();
+  return tutMakePlane(Object.assign({ x: h.x, y: h.y, hdg: 0, alt: 9000, targetAlt: 9000, spd: 180, targetSpd: 180, cs: 'AERO 101', tutDemo: true }, o || {}));
+}
+function tutSpawnHelper(p) {   // второй борт РЯДОМ с бортом игрока, на пересекающемся курсе
+  const q = tutMakePlane({
+    cs: 'AERO 202', x: clamp(p.x + W * 0.22, 40, W - 40), y: clamp(p.y - RH * 0.12, 40, RH - 40),
+    alt: p.alt, targetAlt: p.alt, spd: 150, targetSpd: 150, tutObstacle: true,
+  });
+  q.hdg = norm(angTo(q, p) + 55);
+  return q;
+}
+function tutTraining() { return G.planes.find(q => q.tutDemo && !q.emergency && !q.hunter) || null; }
+
 
 function rwyFor(p) {
   // экстренный борт (SOS) — на аварийную полосу 09E; военные — на 09R; гражданские — на 09L
   if (p.emergency) return RWYS[2];
   return (p.type === 'mil' || p.type === 'milcargo') ? RWYS[1] : RWYS[0];
 }
-
-function tutUsed(k) { return !!(G.tut && G.tut.used && G.tut.used[k]); }
 
 function allChecksGreen(p) {
   const r = rwyFor(p);
@@ -223,21 +246,125 @@ function allChecksGreen(p) {
 }
 
 const TUT_STEPS = [
-  { text: 'Шаг 1/12 — УПРАВЛЕНИЕ: клик по борту — выбор · клик по радару — вектор · W/S ±1000 фт · A/D ±10 уз · L посадка · P/R/M пауза/смена/звук', done: () => false, timed: true, secs: 7 },
-  { text: 'Шаг 2/12 — ВЫБОР ВС: кликните по отметке воздушного судна на обзоре радара', done: () => tutUsed('select') },
-  { text: 'Шаг 3/12 — ВЕКТОР: клик по точке обзора — ВС полетит к ней (пунктир на экране покажет маршрут)', done: () => tutUsed('vec') },
-  { text: 'Шаг 4/12 — ЭШЕЛОН: «▼ −1000 фт» снижает борт (FL→цель в плашке); ≤ 3500 фт; рядом борт — обойдите!', enter: tutSpawnObstacle, done: () => { const p = selectedPlane(); return tutUsed('altDn') && !!p && p.targetAlt <= 3500; } },
-  { text: 'Шаг 5/12 — «▲ +1000 фт» набирает высоту при конфликте ⚠ — обойдите соседний борт!', enter: tutSpawnObstacle, done: () => tutUsed('altUp') },
-  { text: 'Шаг 6/12 — «−10 уз» снижает скорость; ≤ 210 уз; избегайте столкновения с соседом!', enter: tutSpawnObstacle, done: () => { const p = selectedPlane(); return tutUsed('spdDn') && !!p && p.spd <= 210; } },
-  { text: 'Шаг 7/12 — «+10 уз» ускоряет, чтобы уйти от опасного борта', enter: tutSpawnObstacle, done: () => tutUsed('spdUp') },
-  { text: 'Шаг 8/12 — ВЫВОД НА ПРЯМУЮ: ведите борт слева от назначенной полосы курсом ► на восток', done: () => { const p = selectedPlane(); if (!p) return false; const r = rwyFor(p); return p.x < r.x1 && Math.abs(p.y - r.y) < 30 && Math.abs(angDiff(p.hdg, r.hdg)) < 20; } },
-  { text: 'Шаг 9/12 — ПАНЕЛЬ СПРАВА: все 5 галочек готовности зелёные ✓ — тогда можно выпускать шасси', done: () => { const p = selectedPlane(); return !!p && allChecksGreen(p); } },
-  { text: 'Шаг 10/12 — «ПОСАДКА»: допуск — борт сам снижается по глиссаде и садится на полосу', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
-  { text: 'Шаг 11/12 — ⚠ КОНФЛИКТ! Сами разведите борта: W/S высота, A/D скорость, вектор — конфликт должен исчезнуть', enter: tutSpawnConflict,
-    done: () => !!(G.tut.used.conflictSeen && G.conflicts.size === 0) || G.time - G.tut.stepStart > 25 },
-  { text: 'Шаг 12/12 — 🚨 SOS (теракт!): ведите на красную 09E и нажмите «ПОСАДКА» — 60 с; провал: крушение или истребители (−200)', enter: tutSpawnSOS,
-    done: () => { const q = G.planes.find(x => x.emergency); return !q || q.state !== 'inbound'; } },
+  { kind: 'press', want: 'select', ring: true, briefSecs: 5, title: 'Ты — диспетчер воздушного движения!',
+    lines: [
+      'Цель смены: сажай все борты на полосы и не допускай столкновений в воздухе.',
+      'HUD сверху: очки, уровень, рекорд. Панель снизу: выбранный борт и кнопки команд.',
+      'Полосы: 09L — гражданские, 09R — военные (мигают антенны), 09E — аварийная красная. Заход всегда с запада ► на восток.',
+    ],
+    hint: 'ВЫБЕРИ борт: коснись его на радаре (внутри мигающего круга)',
+    praise: 'Борт выбран — смотри, его данные появились в панели внизу!',
+    enter: () => { tutClearDemo(); tutSpawnPlayer(); } },
+  { kind: 'press', want: 'altUp', briefSecs: 5, title: 'Панель борта и высота (футы)',
+    lines: [
+      'В панели у выбранного борта: позывной, модель, ВЫСОТА в футах (фт) и целевая высота FL, скорость в узлах (уз) и целевая, состояние.',
+      'Кнопки: ▲/▼ ±1000 фт — высота, ±10 уз — скорость, ПОСАДКА — допуск, клик по пустому радару — вектор.',
+      'Высота в футах: 1000 фт ≈ 305 м. Чтобы сесть, у полосы нужна высота не выше 3500 фт.',
+    ],
+    hint: 'Нажми «▲ +1000 фт» (кнопка в панели или клавиша W)',
+    praise: 'Новая высота задана — целевой FL в панели изменился!',
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer(); G.selected = p.id; tutSpawnHelper(p); } },
+  { kind: 'press', want: 'altDn', briefSecs: 5, title: 'Снижение «▼ −1000 фт»',
+    lines: [
+      'Снижаться нужно для посадки: у полосы высота ≤ 3500 фт.',
+      'По высоте борты разводятся вертикальным интервалом 1000 фт. Рядом с тобой летит другой борт — снизься, чтобы разойтись с ним по высоте.',
+    ],
+    hint: 'Нажми «▼ −1000 фт» (кнопка в панели или S)',
+    praise: 'Борт пошёл на снижение!',
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer(); G.selected = p.id; tutSpawnHelper(p); } },
+  { kind: 'press', want: 'spdDn', briefSecs: 5, title: 'Скорость (узлы) — сброс',
+    lines: [
+      'Скорость в узлах (уз): 1 уз ≈ 1.85 км/ч. Для посадки нужно ≤ 210 уз.',
+      'Сброс скорости — второй способ избежать столкновения с соседним бортом.',
+    ],
+    hint: 'Нажми «−10 уз» (кнопка в панели или A)',
+    praise: 'Скорость снижается!',
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer(); G.selected = p.id; tutSpawnHelper(p); } },
+  { kind: 'press', want: 'spdUp', briefSecs: 4, title: 'Скорость — ускорение',
+    lines: [
+      'Иногда надо УСКОРИТЬСЯ, чтобы уйти от опасного сближения впереди.',
+    ],
+    hint: 'Нажми «+10 уз» (кнопка в панели или D)',
+    praise: 'Борт ускорился!',
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer(); G.selected = p.id; tutSpawnHelper(p); } },
+  { kind: 'press', want: 'vec', ring: true, briefSecs: 4, title: 'Вектор — «куда лететь»',
+    lines: [
+      'Вектор — команда «лети в эту точку»: коснись пустого места на радаре, и выбранный борт повернёт туда.',
+      'Так ведут борт на посадочную прямую: полоса восточнее, итоговый курс ► на восток (heading 090).',
+    ],
+    hint: 'Задай вектор: коснись любой ПУСТОЙ точки радара',
+    praise: 'Борт пошёл к заданной точке!',
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer(); G.selected = p.id; tutSpawnHelper(p); } },
+  { kind: 'task', briefSecs: 6, title: '⚠ Практика: конфликт двух бортов!',
+    lines: [
+      'Два борта идут навстречу — скоро ⚠ конфликт, а затем столкновение (это game over!).',
+      'Разведи их САМ: борт уже выбран — измени высоту (W/S) или задай вектор в сторону. Вертикальный интервал 1000 фт снимает конфликт. Действуй быстро!',
+    ],
+    praise: 'Конфликт устранён — отлично!',
+    enter: () => {
+      tutClearDemo();
+      const y = Math.round(RH * 0.42), x = Math.round(W * 0.36);
+      const a = tutMakePlane({ cs: 'AERO 301', x, y, hdg: 0, alt: 6000, targetAlt: 6000, spd: 20, targetSpd: 20, tutDemo: true });
+      tutMakePlane({ cs: 'AERO 302', x: x + 120, y, hdg: 180, alt: 6000, targetAlt: 6000, spd: 20, targetSpd: 20, tutDemo: true });
+      G.selected = a.id;
+    },
+    done: () => { const st = G.tut; if (G.conflicts.size > 0) st.conflictSeen = true; return !!(st.conflictSeen && G.conflicts.size === 0) || G.time - st.phaseStart > 30; } },
+  { kind: 'press', want: 'land', briefSecs: 5, title: 'Посадка: «ПОСАДКА (L)»',
+    lines: [
+      'Борт уже на прямой полосы 09L (заход с запада ►). В панели 5 галочек готовности: курс, осевая, высота ≤ 3500, скорость ≤ 210, глиссада — должны быть зелёными ✔.',
+      'Когда галочки зелёные, дай допуск кнопкой «ПОСАДКА». Касание — только на полосе, пробег остановится в её пределах.',
+    ],
+    hint: 'Нажми «ПОСАДКА» (L)',
+    praise: 'Допуск дан — борт пошёл на глиссаду!',
+    enter: () => {
+      tutClearDemo();
+      const r = RWYS[0];
+      const p = tutMakePlane({ cs: 'AERO 101', x: r.x1 - Math.round(W * 0.2), y: r.y, hdg: 0, alt: 2600, targetAlt: 2600, spd: 200, targetSpd: 200, tutDemo: true });
+      G.selected = p.id;
+    } },
+  { kind: 'task', briefSecs: 3, title: 'Следи за посадкой',
+    lines: [
+      'Борт садится сам по глиссаде. Твоя задача — чтобы полоса была свободна и никто не вклинился на прямую.',
+    ],
+    praise: 'Касание полосы! +очки',
+    enter: () => {},
+    done: () => { const p = tutTraining(); return !p || (p.state !== 'inbound' && p.state !== 'landing') || G.time - G.tut.phaseStart > 25; } },
+  { kind: 'task', briefSecs: 6, title: '🚨 SOS: срочная посадка на 09E!',
+    lines: [
+      'Неисправный борт (пожар в салоне — он трясётся, им сложнее управлять). Веди его на КРАСНУЮ полосу 09E! Таймер 30 секунд, бонус +150 за спасение.',
+      'Веди вектором на осевую 09E, снижай (S) до ≤ 3500 фт, скорость (A) до ≤ 210 уз — когда галочки зелёные, жми «ПОСАДКА».',
+    ],
+    praise: 'SOS-борт спасён! +150',
+    enter: () => {
+      tutClearDemo();
+      const r = RWYS[2];
+      const q = tutMakePlane({ cs: 'AERO 911', x: r.x1 - Math.round(W * 0.24), y: r.y - 60, hdg: 0, alt: 4200, targetAlt: 4200, spd: 220, targetSpd: 220, emergency: true, emReason: 'пожар в салоне', emT: 30, faulty: true, tutDemo: true });
+      G.selected = q.id;
+    },
+    done: () => { const q = G.planes.find(x => x.emergency && x.tutDemo); return !q || q.state !== 'inbound' || G.time - G.tut.phaseStart > 45; } },
+  { kind: 'task', briefSecs: 5, title: '🚨 УГОН: борт захватили террористы!',
+    lines: [
+      'Команды такому борту бесполезны — он мечется по всей карте на малой скорости. На перехват СРАЗУ вылетают 3 истребителя: они видимо догоняют его и один сбивает РАКЕТОЙ (−200). Сбитый борт горит, дымит и падает за пределами карты.',
+      'Смотри анимацию — управлять ничего не надо!',
+    ],
+    praise: 'Угроза устранена истребителями!',
+    enter: () => {
+      tutClearDemo();
+      const h = tutHome();
+      const d = tutMakePlane({ cs: 'AERO 666', x: h.x, y: h.y, alt: 8000, targetAlt: 8000, spd: 200, targetSpd: 200, emergency: true, emReason: 'теракт на борту', emT: 30, tutDemo: true });
+      G.selected = d.id;
+    },
+    onLive: () => { G.tut.goAt = G.time + 1.2; },
+    done: () => { const st = G.tut; const d = G.planes.find(q => q.emergency && q.tutDemo); if (d && st.goAt && G.time >= st.goAt && !d.hijacked) resolveEmergency(d); return !d || G.time - st.phaseStart > 45; } },
+  { kind: 'task', timed: true, secs: 6, briefSecs: 2, title: 'Обучение окончено!',
+    lines: [
+      'Ты освоил: выбор борта, высоту в футах, скорость в узлах, вектор, посадку, разведение конфликтов, SOS на 09E и угон.',
+      'Удачи в реальной работе, диспетчер!',
+    ],
+    praise: 'Поехали работать!',
+    enter: () => { tutClearDemo(); } },
 ];
+
 
 function reset() {
   G.planes = [];
@@ -275,12 +402,10 @@ function restart() {
 function startTutorial() {
   reset();
   G.state = 'playing';
-  G.tut = { step: 0, done: false, used: {}, stepStart: 0, doneAt: 0, waitUntil: 0 };
-  spawnPlane();
-  const tp = G.planes[0];
-  if (tp) { tp.alt = tp.targetAlt = 9000; tp.spd = tp.targetSpd = 180; }
-  toast('Обучение: 10 шагов, следуй подсказке сверху радара', 'info');
+  G.tut = { step: -1, phase: 'brief', phaseStart: 0, done: false, doneAt: 0, frozen: true, conflictSeen: false };
+  toast('Обучение: 12 шагов, в каждом — пауза-интервал и практика. Читай подсказки сверху радара!', 'info');
   beep(520, 0.15, 'sine', 0.05);
+  tutAdvance();
 }
 
 function startFromMenu() {
@@ -319,7 +444,7 @@ function spawnPlane() {
   const cs = T.prefixes[Math.floor(Math.random() * T.prefixes.length)] + (100 + Math.floor(Math.random() * 900));
   const emergency = !(G.tut && !G.tut.done) && Math.random() < 0.12;
   const emReason = emergency ? EM_REASONS[Math.floor(Math.random() * EM_REASONS.length)] : null;
-  const emT = emergency ? 60 : 0;   // на посадку SOS-борта даётся 60 секунд
+  const emT = emergency ? 30 : 0;   // на посадку SOS-борта даётся 30 секунд
 
   G.planes.push({
     id: G.nextId++,
@@ -355,7 +480,7 @@ function cmdAlt(d) {
   if (!p || p.state !== 'inbound') return;
   if (p.hijacked) { toast(p.cs + ' не отвечает — борт УГНАН!', 'bad'); return; }
   p.targetAlt = clamp(p.targetAlt + d, 500, 40000);
-  if (G.tut && !G.tut.done) G.tut.used[d > 0 ? 'altUp' : 'altDn'] = true;
+  tutNote(d > 0 ? 'altUp' : 'altDn');
   beep(440, 0.05, 'square', 0.03);
 }
 
@@ -364,7 +489,7 @@ function cmdSpd(d) {
   if (!p || p.state !== 'inbound') return;
   if (p.hijacked) { toast(p.cs + ' не отвечает — борт УГНАН!', 'bad'); return; }
   p.targetSpd = clamp(p.targetSpd + d, 100, 320);
-  if (G.tut && !G.tut.done) G.tut.used[d > 0 ? 'spdUp' : 'spdDn'] = true;
+  tutNote(d > 0 ? 'spdUp' : 'spdDn');
   beep(440, 0.05, 'square', 0.03);
 }
 
@@ -373,7 +498,7 @@ function cmdVector(x, y) {
   if (!p || p.state !== 'inbound') return;
   if (p.hijacked) { toast(p.cs + ' не отвечает — борт УГНАН!', 'bad'); return; }
   p.vec = { x, y };
-  if (G.tut && !G.tut.done) G.tut.used.vec = true;
+  tutNote('vec');
 }
 
 function glideFtPerPx() { return LAND_DESCENT / (150 * PX_PER_KT); }
@@ -402,6 +527,7 @@ function cmdLand() {
   p.state = 'landing';
   p.vec = null;
   p.rwy = rwyFor(p);
+  tutNote('land');
   toast(p.cs + ' допущен к посадке на RWY ' + p.rwy.name, 'ok');
   chime();
 }
@@ -471,34 +597,26 @@ function update(dt) {
   }
 
   if (tutActive) {
-    if (G.tut.step === 10 && G.conflicts.size > 0) G.tut.used.conflictSeen = true;
-    if (G.tut.step === 10 && !G.tut.used.conflictSeen && G.time - G.tut.stepStart > 3) { tutSpawnConflict(); G.tut.stepStart = G.time; }   // если вдруг не заспавнилось — спавним снова
-    const alive = G.planes.some(p => p.state === 'inbound' || p.state === 'landing' || p.state === 'rolling');
-    if (!alive) { spawnPlane(); const np = G.planes[G.planes.length - 1];
-      if (np) { np.tutScenery = true; np.vec = { x: W + 400, y: np.y }; np.spd = np.targetSpd = 200; np.targetAlt = 9000; } }
-    const step = TUT_STEPS[G.tut.step];
-    if (step && G.time >= (G.tut.waitUntil || 0) && (step.done() || (step.timed && G.time - G.tut.stepStart > (step.secs || 5)))) {
-      G.tut.step++;
-      G.tut.stepStart = G.time;
-      G.tut.waitUntil = G.time + 2.2;   // «Молодец!» + пауза перед следующим заданием
-      if (G.tut.step >= 7) tutClearObstacles();
-      const ns = TUT_STEPS[G.tut.step];
-      if (ns && ns.enter) ns.enter();
-      if (G.tut.step >= TUT_STEPS.length) {
-        G.tut.done = true;
-        G.tut.doneAt = G.time;
-        G.score += 50;
-        localStorage.setItem(TUT_KEY, '1');
-        toast('Обучение окончено! +50. Удачи в реальной работе, диспетчер!', 'ok');
-        chime();
-      } else {
-        beep(880, 0.1, 'sine', 0.05);
-        toast('✔ Молодец! Следующее задание через пару секунд…', 'ok');
-      }
+    const st = G.tut;
+    const step = TUT_STEPS[st.step];
+    if (step && st.phase === 'brief' && G.time - st.phaseStart > (step.briefSecs || 4)) {
+      st.phaseStart = G.time;
+      if (step.kind === 'task') { st.phase = 'live'; st.frozen = false; if (step.onLive) step.onLive(); }
+      else { st.phase = 'wait'; if (step.onWait) step.onWait(); }
+    } else if (step && st.phase === 'live') {
+      const ok = (step.done && step.done()) || (step.timed && G.time - st.phaseStart > (step.secs || 5));
+      if (ok) tutPraise(step);
+    } else if (step && st.phase === 'praise' && G.time - st.phaseStart > 2.2) {
+      tutAdvance();
+    }
+    if (!G.planes.some(p => p.state === 'inbound' || p.state === 'landing' || p.state === 'rolling')) {
+      // страховка: в обучении на радаре всегда есть хоть один борт
+      tutMakePlane({ x: -30, y: Math.round(RH * 0.5), hdg: 0, alt: 9000, targetAlt: 9000, spd: 200, targetSpd: 200, tutScenery: true, vec: { x: W + 400, y: Math.round(RH * 0.5) } });
     }
   }
 
   for (const p of G.planes) {
+    if (tutActive && G.tut.frozen) continue;   // пауза-интервал обучения: борты стоят
     if (p.state === 'rolling') {
       const r = p.rwy || rwyFor(p);
       p.hdg = r.hdg;
@@ -521,15 +639,18 @@ function update(dt) {
     if (p.hunter) {
       const t = G.planes.find(q => q.id === p.hunter);
       if (!t || t.shotDown) { removePlane(p); continue; }
-      p.vec = { x: t.x, y: t.y };
+      const fa = ((p.hunterIdx || 0) * 120 + G.time * 25) * Math.PI / 180;
+      p.vec = { x: t.x + Math.cos(fa) * 60, y: t.y + Math.sin(fa) * 60 };   // строем вокруг цели, все 3 видны
       p.targetAlt = t.alt;
+      p.x = clamp(p.x, -60, W + 60);
+      p.y = clamp(p.y, -60, RH + 60);
       const d = Math.hypot(p.x - t.x, p.y - t.y);
-      if (d < 150 && !p.fired && t.hijackSince && G.time - t.hijackSince > 4) { p.fired = true; fireMissile(p, t); }
+      if (d < 170 && !p.fired && t.hijackSince && G.time - t.hijackSince > 6) { p.fired = true; fireMissile(p, t); }
     }
     if (p.hijacked && !p.shotDown && p.state === 'inbound') {
       // угнанный борт мечется по всей карте на малой скорости — истребители догоняют его по всей карте
-      p.targetSpd = 240;
-      if (!p.hijackT || G.time - p.hijackT > 1.1) {
+      p.targetSpd = 210;
+      if (!p.hijackT || G.time - p.hijackT > 1.6) {
         p.hijackT = G.time;
         let vx = 80 + Math.random() * (W - 160), vy = 80 + Math.random() * (RH - 160);
         if (p.x < W * 0.3) vx = W * 0.45 + Math.random() * W * 0.4; else if (p.x > W * 0.7) vx = W * 0.15 + Math.random() * W * 0.4;
@@ -575,7 +696,7 @@ function update(dt) {
       return;
     }
     if (p.shotDown) {
-      p.targetAlt = 12000; p.targetSpd = 420;   // уходит прочь, горит
+      p.targetAlt = 12000; p.targetSpd = 300;   // уходит прочь, горит
       p.vec = { x: (p.x < AIRPORT.x ? -350 : W + 350), y: p.y };
       if (Math.random() < dt * 40) G.effects.push({ x: p.x + (Math.random() * 8 - 4), y: p.y + (Math.random() * 6 - 3), vx: (Math.random() - 0.5) * 10, vy: -25 - Math.random() * 15, t: 0, life: 0.9 + Math.random() * 0.8, size: 2.5 + Math.random() * 3, fire: true });
       if (Math.random() < dt * 30) G.effects.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 8, vy: -18, t: 0, life: 1.8, size: 5 + Math.random() * 5, smoke: true });
@@ -1139,15 +1260,17 @@ function drawPlane(p) {
 
 function launchHunters(p) {
   p.emT = 1e9;
+  const far = Math.hypot(p.x - (W + 30), p.y + 30) > Math.hypot(p.x + 30, p.y - (RH + 30))
+    ? { x: W + 30, y: -30 } : { x: -30, y: RH + 30 };   // третий угол — дальний от цели: все 3 истребителя в разных углах, видны отдельно
   const spots = [
     { x: -30, y: -30 },
     { x: W + 30, y: RH + 30 },
-    { x: (p.x < W / 2 ? W + 30 : -30), y: (p.y < RH / 2 ? RH + 30 : -30) },
+    far,
   ];
   for (let i = 0; i < 3; i++) {
     G.planes.push({ id: G.nextId++, cs: 'VVS' + (900 + i), type: 'mil', model: 'Eurofighter Typhoon', shape: 'typhoon', scale: 0.95,
       x: spots[i].x, y: spots[i].y, hdg: 90,
-      alt: p.alt, targetAlt: p.alt, spd: 340, targetSpd: 340, state: 'inbound', vec: { x: p.x, y: p.y }, flare: 0, rwy: null, hunter: p.id });
+      alt: p.alt, targetAlt: p.alt, spd: 310, targetSpd: 310, state: 'inbound', vec: { x: p.x, y: p.y }, flare: 0, rwy: null, hunter: p.id, hunterIdx: i });
   }
   toast('🚨 На перехват ' + p.cs + ' вылетели 3 истребителя!', 'bad');
   toast('!!! Истребители с ракетами на перехвате ' + p.cs + ' — следите за небом!', 'bad');
@@ -1163,18 +1286,18 @@ function updateMissiles(dt) {
     const t = G.planes.find(q => q.id === m.tx);
     if (!t) { m.dead = true; continue; }
     const rad = angTo(m, t) * Math.PI / 180;
-    const st = m.spd * PX_PER_KT * 2.2 * dt;
+    const st = m.spd * PX_PER_KT * 1.25 * dt;
     m.x += Math.cos(rad) * st;
     m.y += Math.sin(rad) * st;
     m.trail.push({ x: m.x, y: m.y });
-    if (m.trail.length > 14) m.trail.shift();
+    if (m.trail.length > 22) m.trail.shift();
     if (Math.random() < dt * 60) G.effects.push({ x: m.x - Math.cos(rad) * 6, y: m.y - Math.sin(rad) * 6, vx: (Math.random() - 0.5) * 12, vy: (Math.random() - 0.5) * 12, t: 0, life: 0.35 + Math.random() * 0.25, size: 1.6 + Math.random() * 1.6, fire: true });
     if (Math.hypot(m.x - t.x, m.y - t.y) < 16) {
       m.dead = true;
       if (!t.shotDown) {   // штраф и пожар — только первое попадание
         m.dead = true;
         t.shotDown = true;
-        G.score = Math.max(0, G.score - 200);
+        if (!t.tutDemo) G.score = Math.max(0, G.score - 200);
         toast('Ракета поразила ' + t.cs + '!', 'bad');
         toast('🚨 Угроза устранена: ' + t.cs + ' сбит ракетой! (−200)', 'bad');
         toast('Вам не удалось посадить ' + t.cs + ' вовремя — группа истребителей устранила угрозу ракетой! (−200)', 'bad');
@@ -1332,28 +1455,44 @@ function drawSelBox() {
 
 function drawTutorial() {
   if (!G.tut || G.tut.done) return;
-  const step = TUT_STEPS[G.tut.step];
+  const st = G.tut;
+  const step = TUT_STEPS[st.step];
   if (!step) return;
-  ctx.fillStyle = 'rgba(4, 30, 14, 0.88)';
-  ctx.fillRect(0, 0, W, 30);
-  ctx.strokeStyle = '#2c7a45';
-  ctx.beginPath();
-  ctx.moveTo(0, 30.5);
-  ctx.lineTo(W, 30.5);
-  ctx.stroke();
-  const waiting = G.time < (G.tut.waitUntil || 0);
-  ctx.fillStyle = waiting ? '#5eff8a' : '#ffe9a8';
-  ctx.font = '13px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(waiting ? '✔ Молодец! Сейчас следующее задание…' : step.text, W / 2, 20);
+  const big = W > 500;
+  const fs = big ? 12 : 11;
+  const maxChars = Math.floor((W - 60) / (big ? 6.6 : 6.2));
+  const lines = ['Шаг ' + (st.step + 1) + '/' + TUT_STEPS.length + ' — ' + step.title];
+  for (const l of step.lines) for (const w of wrapText(l, maxChars)) lines.push(w);
+  if (st.phase === 'brief') lines.push('⏸ ПАУЗА — интервал: читаем, чему сейчас учимся…');
+  else if (st.phase === 'wait') lines.push('▶ ДЕЙСТВУЙ: ' + step.hint);
+  else if (st.phase === 'praise') lines.push('✔ Молодец! Смотрим результат…');
+  else if (st.phase === 'live') lines.push('▶ Практика: выполняй задание!');
+  const lh = big ? 15 : 14, pad = 9;
+  const h = pad * 2 + lines.length * lh;
+  const y0 = HUD_H + 6;
+  ctx.fillStyle = st.phase === 'praise' ? 'rgba(6, 42, 18, 0.93)' : 'rgba(4, 30, 14, 0.90)';
+  ctx.fillRect(16, y0, W - 32, h);
+  ctx.strokeStyle = st.phase === 'praise' ? '#5eff8a' : (st.phase === 'wait' ? '#ffd23a' : '#2c7a45');
+  ctx.lineWidth = st.phase === 'wait' ? 2 : 1;
+  ctx.strokeRect(16.5, y0 + 0.5, W - 33, h - 1);
+  ctx.font = fs + 'px monospace';
   ctx.textAlign = 'left';
-  if (G.tut.step === 0 && G.planes[0]) {
-    const p = G.planes[0];
-    const r = 14 + 8 * (p.scale || TYPES[p.type].scale) + Math.sin(G.time * 5) * 4;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-    ctx.stroke();
+  let y = y0 + pad + fs;
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillStyle = i === 0 ? '#ffd23a' : (i === lines.length - 1 && st.phase !== 'brief' ? '#5eff8a' : '#cfe8d8');
+    ctx.fillText(lines[i], 26, y);
+    y += lh;
+  }
+  ctx.lineWidth = 1;
+  if (st.phase === 'wait' && step.ring) {
+    const p = selectedPlane() || G.planes.find(q => q.tutDemo);
+    if (p) {
+      const r = 14 + 8 * (p.scale || 1) + Math.sin(G.time * 5) * 4;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 }
 
@@ -1473,7 +1612,7 @@ function drawPanel() {
 
   ctx.fillStyle = '#6fae83';
   ctx.font = '10px monospace';
-  const HELP_TEXT = 'УПРАВЛЕНИЕ: клик по ВС — выбор; клик по обзору — вектор; W/S — эшелон ±1000 фт; A/D — ±10 уз; L — посадка; 1–9 — выбор; P/R/M — пауза/смена/звук. ДОПУСК К ПОСАДКЕ: RWY 09L — гражданские, 09R — военные, 09E — АВАР.(SOS, 60 с); заход с запада ►, ≤ 3500 фт, ≤ 210 уз. Столкновение — конец смены; уход за обзор — ок. МОДЕЛИ: Cessna 172 · A320/A380 · 747-8F · An-124 · Typhoon · Mirage · Gripen · C-17 · Il-76.';
+  const HELP_TEXT = 'УПРАВЛЕНИЕ: клик по ВС — выбор; клик по обзору — вектор; W/S — эшелон ±1000 фт; A/D — ±10 уз; L — посадка; 1–9 — выбор; P/R/M — пауза/смена/звук. ДОПУСК К ПОСАДКЕ: RWY 09L — гражданские, 09R — военные, 09E — АВАР.(SOS, 30 с); заход с запада ►, ≤ 3500 фт, ≤ 210 уз. Столкновение — конец смены; уход за обзор — ок. МОДЕЛИ: Cessna 172 · A320/A380 · 747-8F · An-124 · Typhoon · Mirage · Gripen · C-17 · Il-76.';
   wrapText(HELP_TEXT, 118).slice(0, 4).forEach((ln, i) => ctx.fillText(ln, 10, PANEL_Y + 110 + i * 12));
 }
 
@@ -1490,7 +1629,7 @@ function drawMenu() {
   ctx.fillRect(0, 0, W, RH);
     centerText([
     'Сажайте прилетающие борта: RWY 09L — гражданские, RWY 09R — военные (заход с запада ►).',
-    '🚨 SOS-борт (экстренный вызов) — первым на аварийную RWY 09E (внизу), у вас 60 секунд!',
+    '🚨 SOS-борт (экстренный вызов) — первым на аварийную RWY 09E (внизу), у вас 30 секунд!',
     'Модели ВС: Cessna 172 · Airbus A320/A380 · Boeing 747-8F / An-124 ·',
     'Eurofighter Typhoon / Mirage 2000 / Saab Gripen (истребители — только 09R).',
     'C-17 Globemaster / Il-76 — военные грузовые (тоже 09R).',
@@ -1589,7 +1728,7 @@ canvas.addEventListener('click', ev => {
   }
   if (hit) {
     G.selected = hit.id;
-    if (G.tut && !G.tut.done) G.tut.used.select = true;
+    tutNote('select');
     beep(700, 0.04, 'square', 0.03);
   } else if (selectedPlane()) {
     cmdVector(rp.x, rp.y);
@@ -1613,7 +1752,7 @@ document.addEventListener('keydown', ev => {
   else if (k === 'l') cmdLand();
   else if (k >= '1' && k <= '9') {
     const idx = parseInt(k, 10) - 1;
-    if (G.planes[idx]) { G.selected = G.planes[idx].id; beep(700, 0.04, 'square', 0.03); }
+    if (G.planes[idx]) { G.selected = G.planes[idx].id; beep(700, 0.04, 'square', 0.03); tutNote('select'); }
   }
 });
 
