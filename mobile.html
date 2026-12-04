@@ -301,14 +301,14 @@ const TUT_STEPS = [
     hint: 'Нажми «▼ −1000 фт» (S)',
     praise: 'Борт пошёл вниз!',
     enter: () => { tutClearDemo(); const p = tutSpawnPlayer(); G.selected = p.id; tutSpawnHelper(p); } },
-  { kind: 'press', want: 'spdDn', briefSecs: 4, title: 'Скорость — сброс',
+  { kind: 'press', want: 'spdDn', briefSecs: 4, praiseSecs: 3.5, title: 'Скорость — сброс',
     lines: [
       'Скорость в узлах; для посадки ≤ 210 уз.',
-      'Сброс скорости — способ избежать столкновения.',
+      'Оба борта на 300 уз летят в лоб — сбрось скорость, чтобы разойтись!',
     ],
     hint: 'Нажми «−10 уз» (A)',
     praise: 'Скорость падает!',
-    enter: () => { tutClearDemo(); const p = tutSpawnPlayer({ spd: 260, targetSpd: 260 }); G.selected = p.id; const q = tutSpawnHelper(p); q.spd = q.targetSpd = 260; } },
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer({ spd: 300, targetSpd: 300 }); G.selected = p.id; const q = tutSpawnHelper(p); q.spd = q.targetSpd = 300; } },
   { kind: 'press', want: 'spdUp', briefSecs: 3, title: 'Скорость — газ',
     lines: [
       'Ускорься, чтобы уйти от опасного сближения.',
@@ -333,8 +333,8 @@ const TUT_STEPS = [
     enter: () => {
       tutClearDemo();
       const y = Math.round(RH * 0.42), x = Math.round(VW * 0.36);
-      const a = tutMakePlane({ cs: 'AERO 301', x, y, hdg: 0, alt: 6000, targetAlt: 6000, spd: 20, targetSpd: 20, tutDemo: true });
-      tutMakePlane({ cs: 'AERO 302', x: x + 120, y, hdg: 180, alt: 6000, targetAlt: 6000, spd: 20, targetSpd: 20, tutDemo: true });
+      const a = tutMakePlane({ cs: 'AERO 301', x, y, hdg: 0, alt: 6000, targetAlt: 6000, spd: 40, targetSpd: 40, tutDemo: true });
+      tutMakePlane({ cs: 'AERO 302', x: x + 150, y, hdg: 180, alt: 6000, targetAlt: 6000, spd: 40, targetSpd: 40, tutDemo: true });
       G.selected = a.id;
     },
     done: () => { const st = G.tut; if (G.conflicts.size > 0) st.conflictSeen = true; return !!(st.conflictSeen && G.conflicts.size === 0) || G.time - st.phaseStart > 30; } },
@@ -639,7 +639,7 @@ function update(dt) {
     } else if (step && st.phase === 'live') {
       const ok = (step.done && step.done()) || (step.timed && G.time - st.phaseStart > (step.secs || 5));
       if (ok) tutPraise(step);
-    } else if (step && st.phase === 'praise' && G.time - st.phaseStart > 2.2) {
+    } else if (step && st.phase === 'praise' && G.time - st.phaseStart > (step.praiseSecs || 2.2)) {
       tutAdvance();
     }
     if (!G.planes.some(p => p.state === 'inbound' || p.state === 'landing' || p.state === 'rolling')) {
