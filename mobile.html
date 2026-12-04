@@ -253,7 +253,7 @@ function tutSpawnHelper(p) {   // второй борт РЯДОМ с борто
     cs: 'AERO 202', x: clamp(p.x + VW * 0.22, 40, VW - 40), y: clamp(p.y - RH * 0.12, 40, RH - 40),
     alt: p.alt, targetAlt: p.alt, spd: 150, targetSpd: 150, tutObstacle: true,
   });
-  q.vec = { x: p.x, y: clamp(p.y - RH * 0.10, 40, RH - 40) };   // навстречу борту игрока, курс пересекается
+  q.vec = { x: p.x, y: p.y };   // прямо в борт игрока — в лоб
   q.hdg = angTo(q, q.vec);
   return q;
 }
@@ -682,6 +682,10 @@ function update(dt) {
         const d = Math.hypot(p.x - t.x, p.y - t.y);
         if (d < 170 && !p.fired && t.hijackSince && G.time - t.hijackSince > 6) { p.fired = true; fireMissile(p, t); }
       }
+    }
+    if (p.tutObstacle && tutActive && p.state === 'inbound') {
+      const tp = tutTraining();
+      if (tp && Math.hypot(p.x - tp.x, p.y - tp.y) > 34) p.vec = { x: tp.x, y: tp.y };   // помощник всегда летит прямо в борт игрока
     }
     if (p.hijacked && !p.shotDown && p.state === 'inbound') {
       // угнанный борт мечется по всей карте на малой скорости — истребители догоняют его по всей карте
