@@ -1422,7 +1422,8 @@ function drawSelBox() {
   const p = selectedPlane();
   if (!p || G.state !== 'playing') return;
   const r = rwyFor(p);
-  const bw = 216, bh = p.emergency ? 122 : 108, bx = W - bw - 8, by = 8;
+  const bw = 216, bh = p.emergency ? 122 : 108, bx = W - bw - 8;
+  const by = (G.tut && !G.tut.done) ? RH - bh - 48 : 8;   // в обучении — внизу, не под рамкой урока
   ctx.fillStyle = 'rgba(4, 20, 10, 0.85)';
   ctx.fillRect(bx, by, bw, bh);
   ctx.strokeStyle = '#2c7a45';
@@ -1470,8 +1471,9 @@ function drawTutorial() {
   const lines = [];
   for (const l of raw) for (const w of wrapText(l, maxChars)) lines.push(w);   // весь текст в рамках, ничего не вылезает
   const lh = big ? 15 : 14, pad = 8;
+  while (lines.length * lh + pad * 2 > RH - 90) lines.pop();   // рамка не залезает на нижнюю строку действий
   const bw = W - 24, bh = pad * 2 + lines.length * lh;
-  const x0 = 12, y0 = HUD_H + 4;   // рамка как можно выше, под HUD — борт виден ниже
+  const x0 = 12, y0 = 4;   // рамка в самом верху радара (координаты уже с translate(0,HUD_H)) — борт виден ниже
   ctx.fillStyle = st.phase === 'praise' ? 'rgba(6, 42, 18, 0.94)' : 'rgba(4, 30, 14, 0.92)';
   ctx.fillRect(x0, y0, bw, bh);
   ctx.strokeStyle = st.phase === 'praise' ? '#5eff8a' : (st.phase === 'wait' ? '#ffd23a' : '#2c7a45');
