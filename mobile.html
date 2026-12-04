@@ -185,14 +185,40 @@ function resolveEmergency(p) {
   }
 }
 
-function tutSpawnConflict() {
-  let p = G.planes.find(q => q.state === 'inbound');
-  if (!p) { spawnPlane(); p = G.planes[G.planes.length - 1]; }
-  G.selected = p.id;
+function tutClearObstacles() {
+  for (const z of G.planes) if (z.tutObstacle) { z.tutObstacle = false; removePlane(z); }   // учебная помеха исчезает
+}
+function tutSpawnObstacle() {   // помеха на том же эшелоне — надо обойти
+  tutClearObstacles();
+  const p = selectedPlane() || G.planes.find(q => q.state === 'inbound');
+  if (!p) return;
   spawnPlane();
   const q = G.planes[G.planes.length - 1];
-  q.x = p.x + 36; q.y = p.y; q.alt = q.targetAlt = p.alt; q.hdg = p.hdg;
+  const ang = Math.random() * Math.PI * 2;
+  q.x = clamp(p.x + Math.cos(ang) * 260, 40, VW - 40);
+  q.y = clamp(p.y + Math.sin(ang) * 260, 40, RH - 40);
+  q.alt = q.targetAlt = p.alt;
+  q.hdg = norm(angTo(q, p) + 50);   // пересекающий курс, не в лоб
+  q.spd = q.targetSpd = 150;
+  q.vec = null;
+  q.tutObstacle = true;
+  toast('⚠ Рядом борт на том же эшелоне — обойдите, избегайте столкновения!', 'bad');
+}
+function tutSpawnConflict() {
+  tutClearObstacles();
+  for (const z of G.planes) if (z.tutDemo) removePlane(z);   // старая демо-пара, если респавн
+  spawnPlane();
+  const p = G.planes[G.planes.length - 1];
+  spawnPlane();
+  const q = G.planes[G.planes.length - 1];
+  const bx = clamp(p.x, 140, VW - 180), by = clamp(p.y, 140, RH - 140);
+  p.x = bx; p.y = by; q.x = bx + 36; q.y = by;
+  p.alt = q.alt = p.targetAlt = q.targetAlt = Math.max(p.alt, 4000);
+  p.hdg = q.hdg = 0;
   p.spd = p.targetSpd = 0; q.spd = q.targetSpd = 0; p.vec = null; q.vec = null;   // зависают рядом — конфликт
+  p.tutDemo = true; q.tutDemo = true;
+  G.selected = p.id;
+  toast('⚠ Конфликт! Разведите борта сами: W/S, A/D или вектор', 'bad');
 }
 function tutSpawnSOS() {
   for (const z of G.planes) if (!z.emergency && z.state === 'inbound') { z.spd = z.targetSpd = 200; z.targetAlt = 9000; z.vec = { x: VW + 400, y: z.y }; }
@@ -224,10 +250,10 @@ const TUT_STEPS = [
   { text: '1/12 УПР: тап по борту — выбор, по радару — вектор', done: () => false, timed: true, secs: 7 },
   { text: '2/12 ВЫБОР: тапни по самолёту на радаре', done: () => tutUsed('select') },
   { text: '3/12 ВЕКТОР: тапни по точке — полетит туда', done: () => tutUsed('vec') },
-  { text: '4/12 ▼ −1000 фт: снижай до ≤ 3500 фт', done: () => { const p = selectedPlane(); return tutUsed('altDn') && !!p && p.targetAlt <= 3500; } },
-  { text: '5/12 ▲ +1000 фт: набор при конфликте ⚠', done: () => tutUsed('altUp') },
-  { text: '6/12 −10 уз: снижай скорость до ≤ 210', done: () => { const p = selectedPlane(); return tutUsed('spdDn') && !!p && p.spd <= 210; } },
-  { text: '7/12 +10 уз: быстрее убери борт из зоны', done: () => tutUsed('spdUp') },
+  { text: '4/12 ▼ −1000 фт: снижай до ≤ 3500 (обойди борт!)', enter: tutSpawnObstacle, done: () => { const p = selectedPlane(); return tutUsed('altDn') && !!p && p.targetAlt <= 3500; } },
+  { text: '5/12 ▲ +1000 фт: набор при конфликте ⚠', enter: tutSpawnObstacle, done: () => tutUsed('altUp') },
+  { text: '6/12 −10 уз: снижай до ≤ 210 (обходи!)', enter: tutSpawnObstacle, done: () => { const p = selectedPlane(); return tutUsed('spdDn') && !!p && p.spd <= 210; } },
+  { text: '7/12 +10 уз: ускорься, уйди от борта', enter: tutSpawnObstacle, done: () => tutUsed('spdUp') },
   { text: '8/12 Веди слева от полосы курсом ► на восток', done: () => { const p = selectedPlane(); if (!p) return false; const r = rwyFor(p); return p.x < r.x1 && Math.abs(p.y - r.y) < 25 && Math.abs(angDiff(p.hdg, r.hdg)) < 20; } },
   { text: '9/12 Все 5 галочек справа должны быть ✓', done: () => { const p = selectedPlane(); return !!p && allChecksGreen(p); } },
   { text: '10/12 «ПОСАДКА»: допуск — сядет сам', done: () => { const p = selectedPlane(); return !p || p.state !== 'inbound'; } },
@@ -263,6 +289,11 @@ function start() {
   G.state = 'playing';
   toast('Смена началась. Удачи, диспетчер!', 'ok');
   beep(520, 0.15, 'sine', 0.05);
+}
+
+function restart() {
+  if (G.tut && !G.tut.done) startTutorial();   // провал в обучении — проходим его заново
+  else start();
 }
 
 function startTutorial() {
@@ -465,8 +496,10 @@ function update(dt) {
 
   if (tutActive) {
     if (G.tut.step === 10 && G.conflicts.size > 0) G.tut.used.conflictSeen = true;
+    if (G.tut.step === 10 && !G.tut.used.conflictSeen && G.time - G.tut.stepStart > 3) { tutSpawnConflict(); G.tut.stepStart = G.time; }   // если вдруг не заспавнилось — спавним снова
     const alive = G.planes.some(p => p.state === 'inbound' || p.state === 'landing' || p.state === 'rolling');
-    if (!alive) spawnPlane();
+    if (!alive) { spawnPlane(); const np = G.planes[G.planes.length - 1];
+      if (np) { np.tutScenery = true; np.vec = { x: VW + 400, y: np.y }; np.spd = np.targetSpd = 200; np.targetAlt = 9000; } }
     const step = TUT_STEPS[G.tut.step];
     if (step && (step.done() || (step.timed && G.time - G.tut.stepStart > (step.secs || 5)))) {
       G.tut.step++;
@@ -590,9 +623,11 @@ function update(dt) {
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (Math.abs(a.alt - b.alt) < VERT_SEP) {
         if (dist < MIN_SEP) {
-          spawnBoom((a.x + b.x) / 2, (a.y + b.y) / 2);
+          if (a.tutObstacle || b.tutObstacle || a.tutScenery || b.tutScenery) { /* учебные борта: только предупреждение, без game over */ }
+          else { spawnBoom((a.x + b.x) / 2, (a.y + b.y) / 2);
           gameOver('Столкновение: ' + a.cs + ' и ' + b.cs);
           return;
+          }
         }
         if (dist < WARN_SEP) {
           G.conflicts.add(a.id < b.id ? a.id + ':' + b.id : b.id + ':' + a.id);
@@ -1383,7 +1418,7 @@ const BUTTON_DEFS = [
   { label: '−10 узл', action: () => cmdSpd(-10), enabled: hasInboundSelection },
   { label: 'ПОСАДКА', action: cmdLand, enabled: hasInboundSelection, accent: true },
   { label: () => G.state === 'paused' ? '► ДАЛЬШЕ' : 'ПАУЗА', action: togglePause, enabled: () => G.state === 'playing' || G.state === 'paused' },
-  { label: 'ЗАНОВО', action: start, enabled: () => true },
+  { label: 'ЗАНОВО', action: restart, enabled: () => true },
   { label: () => muted ? 'ЗВУК выкл' : 'ЗВУК вкл', action: toggleMute, enabled: () => true },
   { label: 'ОБУЧЕНИЕ', action: startTutorial, enabled: () => G.state === 'menu' || G.state === 'over', accent: true },
 ];
@@ -1600,7 +1635,7 @@ document.addEventListener('keydown', ev => {
   const k = ev.key.toLowerCase();
   if (k === ' ') { ev.preventDefault(); if (G.state === 'playing') cmdLand(); return; }
   if (k === 'enter' && G.state === 'menu') { startFromMenu(); return; }
-  if (k === 'r') { start(); return; }
+  if (k === 'r') { restart(); return; }
   if (k === 'p') { togglePause(); return; }
   if (k === 'm') { toggleMute(); return; }
   if (G.state !== 'playing') return;
