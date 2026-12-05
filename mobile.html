@@ -1504,8 +1504,11 @@ function drawTutorial() {
   else if (st.phase === 'wait') raw.push('▶ ДЕЙСТВУЙ: ' + step.hint);
   else if (st.phase === 'praise') raw.push('✔ Молодец! Смотрим результат…');
   else if (st.phase === 'live') raw.push(step.prompt || '▶ Практика: выполняй задание!');
-  const lines = [];
-  for (const l of raw) for (const w of wrapText(l, maxChars)) lines.push(w);   // весь текст в рамках, ничего не вылезает
+  const lines = [], lkind = [];
+  for (const w of wrapText(raw[0], maxChars)) { lines.push(w); lkind.push(1); }          // заголовок «Шаг X/12 — …»
+  for (let ri = 1; ri < raw.length - 1; ri++) for (const w of wrapText(raw[ri], maxChars)) { lines.push(w); lkind.push(0); }
+  for (const w of wrapText(raw[raw.length - 1], maxChars)) { lines.push(w); lkind.push(2); } // обозначение задания (▶ …)
+
   const lh = big ? 15 : 14, pad = 8;
   while (lines.length * lh + pad * 2 > RH - 90) lines.pop();   // рамка не залезает на нижнюю строку действий
   const bh = pad * 2 + lines.length * lh;
@@ -1519,7 +1522,7 @@ function drawTutorial() {
   ctx.textAlign = 'left';
   let y = y0 + pad + fs;
   for (let i = 0; i < lines.length; i++) {
-    ctx.fillStyle = i === 0 ? '#ffd23a' : '#cfe8d8';   // весь текст урока одним цветом
+    ctx.fillStyle = (lkind[i] === 1 || lkind[i] === 2) ? '#ffd23a' : '#cfe8d8';   // заголовок и задание — целиком жёлтым, текст — одним цветом
     ctx.fillText(lines[i], x0 + 12, y);
     y += lh;
   }
