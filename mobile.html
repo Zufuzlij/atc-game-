@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0b0e0b">
+<meta name="theme-color" content="#050d08">
 <title>Авиадиспетчер — мобильная версия</title>
 <style>
   html, body {
@@ -14,7 +14,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #0b0e0b;
+    background: #050d08;
     position: fixed;
     touch-action: none;
     overscroll-behavior: none;
@@ -89,19 +89,19 @@ const TUT_KEY = 'atc_tut_done_m';
 
 // типы ВС: силуэт, размер, цвет, скорости, очки, позывные
 const TYPES = {
-  light: { scale: 0.70, color: '#ff7b7b', spdMin: 90,  spdMax: 140, score: 80,  prefixes: ['RA', 'RF', 'YL'],
+  light: { scale: 0.70, color: '#8fffb0', spdMin: 90,  spdMax: 140, score: 80,  prefixes: ['RA', 'RF', 'YL'],
            models: [{ name: 'Cessna 172', scale: 0.70, shape: 'cessna' }] },
-  pax:   { scale: 1.35, color: '#8fd0ff', spdMin: 150, spdMax: 200, score: 100, prefixes: ['AFL', 'S7', 'UTA', 'VKO', 'SVO'],
+  pax:   { scale: 1.35, color: '#7dffab', spdMin: 150, spdMax: 200, score: 100, prefixes: ['AFL', 'S7', 'UTA', 'VKO', 'SVO'],
            models: [{ name: 'Airbus A320', scale: 1.35, shape: 'a320' }, { name: 'Airbus A380', scale: 1.55, shape: 'a320' }] },
-  cargo: { scale: 1.25, color: '#ffb347', spdMin: 140, spdMax: 190, score: 120, prefixes: ['ABW', 'VDA', 'CGO'],
+  cargo: { scale: 1.25, color: '#baffc9', spdMin: 140, spdMax: 190, score: 120, prefixes: ['ABW', 'VDA', 'CGO'],
            models: [{ name: 'Boeing 747-8F', scale: 1.25, shape: 'b747' }, { name: 'An-124 Ruslan', scale: 1.30, shape: 'an124' }] },
-  mil:   { scale: 0.95, color: '#c8d6b0', spdMin: 220, spdMax: 300, score: 150, prefixes: ['VVS'],
+  mil:   { scale: 0.95, color: '#eaffea', spdMin: 220, spdMax: 300, score: 150, prefixes: ['VVS'],
            models: [
              { name: 'Eurofighter Typhoon', scale: 0.95, shape: 'typhoon' },
              { name: 'Mirage 2000', scale: 1.00, shape: 'mirage' },
              { name: 'Saab Gripen', scale: 0.80, shape: 'gripen' },
            ] },
-  milcargo: { scale: 1.30, color: '#a8c68f', spdMin: 160, spdMax: 220, score: 170, prefixes: ['VVS'],
+  milcargo: { scale: 1.30, color: '#5eff8a', spdMin: 160, spdMax: 220, score: 170, prefixes: ['VVS'],
            models: [{ name: 'C-17 Globemaster', scale: 1.30, shape: 'c17' }, { name: 'Il-76', scale: 1.28, shape: 'an124' }] },
 };
 
@@ -844,31 +844,31 @@ function drawRunway() {
   for (const r of RWYS) {
     const { x1, x2, y } = r;
     const isMil = r === RWYS[1], isEm = !!r.em;
-    ctx.fillStyle = isEm ? '#2a0d0d' : isMil ? '#241009' : '#1a1a1a';
+    ctx.fillStyle = isEm ? '#0a2416' : isMil ? '#0d2013' : '#07160d';
     ctx.fillRect(x1 - 6, y - 6, (x2 - x1) + 12, 12);
-    ctx.strokeStyle = isEm ? '#ff5040' : isMil ? '#ff8a4c' : '#cfcfcf';
+    ctx.strokeStyle = isEm ? '#3dff6e' : isMil ? '#7dffab' : '#9fe8bb';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(x1 - 6, y - 6, (x2 - x1) + 12, 12);
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.strokeStyle = 'rgba(200,255,220,0.8)';
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
     ctx.moveTo(x1, y);
     ctx.lineTo(x2, y);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#cfcfcf';
+    ctx.fillStyle = '#9fe8bb';
     for (let i = 0; i < 5; i++) {
       ctx.fillRect(x1 + 2 + i * 4, y - 4, 2, 8);
       ctx.fillRect(x2 - 4 - i * 4, y - 4, 2, 8);
     }
-    ctx.strokeStyle = isEm ? 'rgba(255,80,64,0.55)' : 'rgba(255,255,255,0.35)';
+    ctx.strokeStyle = isEm ? 'rgba(61,255,110,0.5)' : 'rgba(200,255,220,0.35)';
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(8, y);
     ctx.lineTo(x1, y);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillStyle = 'rgba(200,255,220,0.55)';
     ctx.beginPath();
     ctx.moveTo(x1 - 12, y - 4);
     ctx.lineTo(x1 - 2, y);
@@ -879,19 +879,19 @@ function drawRunway() {
     ctx.font = '10px monospace';
     ctx.fillText('RWY ' + r.name, x1 - 6, y - 12);
     ctx.fillText('►', x2 + 7, y + 3);
-    ctx.fillStyle = isEm ? 'rgba(255,90,70,0.95)' : isMil ? 'rgba(255,170,90,0.9)' : 'rgba(200,255,215,0.45)';
+    ctx.fillStyle = isEm ? 'rgba(160,255,190,0.95)' : isMil ? 'rgba(150,255,190,0.9)' : 'rgba(200,255,215,0.45)';
     ctx.fillText(isEm ? 'авар.' : isMil ? 'воен.' : 'гражд.', x1 - 6, y + 19);
     for (const ax of [x1 - 40, x1 - 80]) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.strokeStyle = 'rgba(200,255,220,0.4)';
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(ax, y); ctx.lineTo(ax, y - 10); ctx.stroke();
       const blink = isMil || isEm;
       const on = !blink || Math.floor(G.time * 3) % 2 === 0;
-      ctx.fillStyle = blink ? (on ? '#ff3b30' : 'rgba(255,59,48,0.25)') : '#3dff6e';
+      ctx.fillStyle = blink ? (on ? '#eaffea' : 'rgba(120,255,170,0.25)') : '#3dff6e';
       ctx.beginPath(); ctx.arc(ax, y - 11.5, 2.2, 0, Math.PI * 2); ctx.fill();
     }
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.fillStyle = 'rgba(200,255,220,0.4)';
   ctx.font = '9px monospace';
   ctx.fillText('заход', 10, RWYS[0].y - 7);
 }
@@ -1200,13 +1200,13 @@ function drawPlane(p) {
   const shape = p.shape || p.type;
 
   let color = T.color;
-  if (p.state === 'landing') color = '#ffd23a';
+  if (p.state === 'landing') color = '#baffc9';
   if (p.state === 'rolling') color = '#b8ffc9';
-  if (inConflict) color = blink ? '#ff2020' : '#ff8080';
-  if (isSel) color = '#ffffff';
+  if (inConflict) color = blink ? '#eaffea' : '#eaffea';
+  if (isSel) color = '#dcffe6';
 
   if (isSel && p.vec && p.state === 'inbound') {
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.strokeStyle = 'rgba(200,255,220,0.5)';
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
@@ -1219,7 +1219,7 @@ function drawPlane(p) {
   }
 
   if (p.state === 'landing' && p.rwy) {
-    ctx.strokeStyle = 'rgba(255,210,58,0.35)';
+    ctx.strokeStyle = 'rgba(120,255,170,0.35)';
     ctx.setLineDash([3, 5]);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
@@ -1276,7 +1276,7 @@ function drawPlane(p) {
   ctx.restore();
 
   if (isSel) {
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = '#dcffe6';
     ctx.beginPath();
     ctx.arc(p.x, p.y, 11 + 5 * (p.scale || T.scale), 0, Math.PI * 2);
     ctx.stroke();
@@ -1288,7 +1288,7 @@ function drawPlane(p) {
   ctx.fillText(p.cs, p.x + 14, p.y - 6);
   ctx.fillText('FL' + fl + ' ' + Math.round(p.spd), p.x + 14, p.y + 4);
   if (p.emergency) {
-    ctx.fillStyle = Math.floor(G.time * 3) % 2 === 0 ? '#ff3b30' : '#ffb0a8';
+    ctx.fillStyle = Math.floor(G.time * 3) % 2 === 0 ? '#eaffea' : '#eaffea';
     ctx.font = 'bold 9px monospace';
     ctx.fillText(p.hijacked ? 'УГОН!' : 'SOS ' + Math.ceil(p.emT) + 'с', p.x - 13, p.y - 12);
     ctx.font = '9px monospace';
@@ -1351,15 +1351,15 @@ function drawMissiles() {
     for (let i = 0; i < m.trail.length; i++) {
       const tp = m.trail[i];
       const a = (i / m.trail.length) * 0.8;
-      ctx.fillStyle = 'rgba(255,' + (140 + Math.floor(80 * i / m.trail.length)) + ',40,' + a.toFixed(2) + ')';
+      ctx.fillStyle = 'rgba(190,255,' + (150 + Math.floor(70 * i / m.trail.length)) + ',200,' + a.toFixed(2) + ')';
       ctx.fillRect(tp.x - 1.5, tp.y - 1.5, 3, 3);
     }
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#dcffe6';
     ctx.fillRect(m.x - 2, m.y - 1, 4, 2);
   }
 }
 
-const BOOM_COLORS = ['#ff4d2e', '#ff8c1a', '#ffc93c', '#fff3b0', '#ff2020', '#ffffff'];
+const BOOM_COLORS = ['#eaffea', '#baffc9', '#baffc9', '#eaffea', '#eaffea', '#dcffe6'];
 function spawnBoom(x, y) {
   const parts = [];
   for (let i = 0; i < 56; i++) {
@@ -1389,10 +1389,10 @@ function drawBooms() {
   for (const b of G.booms) {
     const age = b.t / b.life;
     if (age < 0.18) {
-      ctx.fillStyle = 'rgba(255,240,180,' + (1 - age / 0.18).toFixed(2) + ')';
+      ctx.fillStyle = 'rgba(220,255,230,' + (1 - age / 0.18).toFixed(2) + ')';
       ctx.beginPath(); ctx.arc(b.x, b.y, 18 + age * 320, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(255,180,80,' + Math.max(0, 1 - age).toFixed(2) + ')';
+    ctx.strokeStyle = 'rgba(160,255,190,' + Math.max(0, 1 - age).toFixed(2) + ')';
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(b.x, b.y, 6 + age * 140, 0, Math.PI * 2); ctx.stroke();
     for (const p of b.parts) {
@@ -1408,13 +1408,13 @@ function drawEffects() {
   for (const e of G.effects) {
     if (e.fire) {
       const fa = clamp(1 - e.t / e.life, 0, 1);
-      ctx.fillStyle = 'rgba(255,' + (110 + Math.floor(90 * (1 - fa))) + ',30,' + (fa * 0.9).toFixed(2) + ')';
+      ctx.fillStyle = 'rgba(190,255,' + (140 + Math.floor(80 * (1 - fa))) + ',200,' + (fa * 0.9).toFixed(2) + ')';
       ctx.beginPath();
       ctx.arc(e.x, e.y, e.size * (1 + e.t * 2), 0, Math.PI * 2);
       ctx.fill();
     } else if (e.smoke) {
       const a = clamp(1 - e.t / e.life, 0, 1) * 0.6;
-      ctx.fillStyle = 'rgba(210, 210, 210, ' + a.toFixed(2) + ')';
+      ctx.fillStyle = 'rgba(140, 255, 180, ' + a.toFixed(2) + ')';
       ctx.beginPath();
       ctx.arc(e.x, e.y, e.size + e.t * 5, 0, Math.PI * 2);
       ctx.fill();
@@ -1436,7 +1436,7 @@ function drawToasts() {
   G.toasts.forEach((t, i) => {
     const alpha = clamp(1 - (now - t.t0) / 4000, 0, 1);
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = t.cls === 'ok' ? '#5eff8a' : t.cls === 'bad' ? '#ff6b6b' : '#8fd0ff';
+    ctx.fillStyle = t.cls === 'ok' ? '#5eff8a' : t.cls === 'bad' ? '#eaffea' : '#7dffab';
     ctx.fillText(t.text, 8, RH - 10 - (G.toasts.length - 1 - i) * 15);
   });
   ctx.globalAlpha = 1;
@@ -1462,18 +1462,18 @@ function drawSelBox() {
   const bw = 186, bh = p.emergency ? 112 : 98, bx = VW - bw - 6, by = 30;
   ctx.fillStyle = 'rgba(4, 20, 10, 0.85)';
   ctx.fillRect(bx, by, bw, bh);
-  ctx.strokeStyle = '#2c7a45';
+  ctx.strokeStyle = '#2f9e57';
   ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
   ctx.font = '10px monospace';
-  ctx.fillStyle = '#ffe9a8';
+  ctx.fillStyle = '#eaffea';
   ctx.fillText(p.cs + (p.emergency ? ' 🚨SOS' : '') + ' · RWY' + r.name + ' слева►', bx + 7, by + 14);
   const yOff = p.emergency ? 13 : 0;
   if (p.emergency) {
-    ctx.fillStyle = '#ff6b5a';
+    ctx.fillStyle = '#eaffea';
     ctx.fillText(p.emReason + ' · ' + Math.ceil(p.emT) + 'с', bx + 7, by + 26);
   }
   const dAlt = Math.round(p.targetAlt - p.alt);
-  ctx.fillStyle = '#c8ffd8';
+  ctx.fillStyle = '#bff5d2';
   ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) +
     ' (' + (dAlt < 0 ? '−' : dAlt > 0 ? '+' : '±') + Math.abs(dAlt) + ' фт)', bx + 7, by + 27 + yOff);
   const checks = [
@@ -1484,7 +1484,7 @@ function drawSelBox() {
     ['до полосы ок', p.x <= r.x1 + 15 && p.x >= r.x1 - 420],
   ];
   checks.forEach((c, i) => {
-    ctx.fillStyle = c[1] ? '#5eff8a' : '#ff6b6b';
+    ctx.fillStyle = c[1] ? '#5eff8a' : '#eaffea';
     ctx.fillText((c[1] ? '✓ ' : '✗ ') + c[0], bx + 7, by + 41 + yOff + i * 12);
   });
 }
@@ -1516,14 +1516,14 @@ function drawTutorial() {
   const x0 = 12, y0 = 4;   // рамка в самом верху радара (координаты уже с translate(0,HUD_H)) — борт виден ниже
   ctx.fillStyle = st.phase === 'praise' ? 'rgba(6, 42, 18, 0.94)' : 'rgba(4, 30, 14, 0.92)';
   ctx.fillRect(x0, y0, bw, bh);
-  ctx.strokeStyle = st.phase === 'praise' ? '#5eff8a' : (st.phase === 'wait' ? '#ffd23a' : '#2c7a45');
+  ctx.strokeStyle = st.phase === 'praise' ? '#5eff8a' : (st.phase === 'wait' ? '#baffc9' : '#2f9e57');
   ctx.lineWidth = 2;
   ctx.strokeRect(x0 + 1, y0 + 1, bw - 2, bh - 2);
   ctx.font = fs + 'px monospace';
   ctx.textAlign = 'left';
   let y = y0 + pad + fs;
   for (let i = 0; i < lines.length; i++) {
-    ctx.fillStyle = (lkind[i] === 1 || lkind[i] === 2) ? '#ffd23a' : '#cfe8d8';   // заголовок и задание — целиком жёлтым, текст — одним цветом
+    ctx.fillStyle = (lkind[i] === 1 || lkind[i] === 2) ? '#baffc9' : '#c4ecd2';   // заголовок и задание — целиком жёлтым, текст — одним цветом
     ctx.fillText(lines[i], x0 + 12, y);
     y += lh;
   }
@@ -1532,7 +1532,7 @@ function drawTutorial() {
     const p = selectedPlane() || G.planes.find(q => q.tutDemo);
     if (p) {
       const r = 14 + 8 * (p.scale || 1) + Math.sin(G.time * 5) * 4;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.strokeStyle = 'rgba(200,255,220,0.85)';
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.stroke();
@@ -1560,9 +1560,9 @@ function fmtTime(t) {
 }
 
 function drawHUD() {
-  ctx.fillStyle = '#04140a';
+  ctx.fillStyle = '#03130a';
   ctx.fillRect(0, 0, VW, HUD_H);
-  ctx.strokeStyle = '#1d5c33';
+  ctx.strokeStyle = '#1f7a44';
   ctx.beginPath();
   ctx.moveTo(0, HUD_H - 0.5);
   ctx.lineTo(VW, HUD_H - 0.5);
@@ -1571,22 +1571,22 @@ function drawHUD() {
   const row1 = [
     ['СЧЁТ ', G.score, 8, '#5eff8a'],
     ['СЕЛО ', G.landed, 105, '#5eff8a'],
-    ['СЕРИЯ ', G.streak, 190, '#ffd23a'],
+    ['СЕРИЯ ', G.streak, 190, '#baffc9'],
   ];
   const row2 = [
     ['ВРЕМЯ ', fmtTime(G.time), 8, '#5eff8a'],
     ['LV ', G.level + '·' + (G.handled % 6), 100, '#5eff8a'],
     ['БОРТОВ ', G.planes.length, 155, '#5eff8a'],
-    ['РЕКОРД ', G.best, 245, '#ffd23a'],
+    ['РЕКОРД ', G.best, 245, '#baffc9'],
   ];
   for (const [label, val, x, color] of row1) {
-    ctx.fillStyle = '#6fae83';
+    ctx.fillStyle = '#58b878';
     ctx.fillText(label, x, 16);
     ctx.fillStyle = color;
     ctx.fillText(String(val), x + ctx.measureText(label).width + 2, 16);
   }
   for (const [label, val, x, color] of row2) {
-    ctx.fillStyle = '#6fae83';
+    ctx.fillStyle = '#58b878';
     ctx.fillText(label, x, 36);
     ctx.fillStyle = color;
     ctx.fillText(String(val), x + ctx.measureText(label).width + 2, 36);
@@ -1630,9 +1630,9 @@ function buttonRects() {
 }
 
 function drawPanel() {
-  ctx.fillStyle = '#04140a';
+  ctx.fillStyle = '#03130a';
   ctx.fillRect(0, PANEL_Y, VW, PANEL_H);
-  ctx.strokeStyle = '#1d5c33';
+  ctx.strokeStyle = '#1f7a44';
   ctx.beginPath();
   ctx.moveTo(0, PANEL_Y + 0.5);
   ctx.lineTo(VW, PANEL_Y + 0.5);
@@ -1640,16 +1640,16 @@ function drawPanel() {
 
   const p = selectedPlane();
   ctx.font = '11px monospace';
-  ctx.fillStyle = '#ffe9a8';
+  ctx.fillStyle = '#eaffea';
   if (p) {
     const typeName = { light: 'лёгкий', pax: 'лайнер', cargo: 'грузовой', mil: 'истребитель', milcargo: 'в.-грузовой' }[p.type];
     const st = p.state === 'inbound' ? 'на подходе' : p.state === 'landing' ? 'садится RWY' + (p.rwy ? p.rwy.name : '') : p.state === 'rolling' ? 'пробег' : 'ушёл';
     if (p.emergency) {
       ctx.fillText(p.cs + ' 🚨' + p.emReason + ' ' + Math.ceil(p.emT) + 'с (' + typeName + ')', 10, PANEL_Y + 16);
-      ctx.fillStyle = '#ffb0a8';
+      ctx.fillStyle = '#eaffea';
       ctx.fillText('SOS → RWY ' + rwyFor(p).name + ' · FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + ' · ' + st, 10, PANEL_Y + 31);
     } else {
-      ctx.fillStyle = '#ffe9a8';
+      ctx.fillStyle = '#eaffea';
       ctx.fillText(p.cs + (p.model ? ' · ' + p.model : '') + ' (' + typeName + ') — ' + st, 10, PANEL_Y + 16);
       ctx.fillText('FL' + Math.round(p.alt / 100) + '→' + Math.round(p.targetAlt / 100) + '  ' + Math.round(p.spd) + '→' + Math.round(p.targetSpd) + ' узл', 10, PANEL_Y + 31);
     }
@@ -1661,19 +1661,19 @@ function drawPanel() {
   for (const r of buttonRects()) {
     const en = r.def.enabled();
     const hov = en && mouse.x >= r.x && mouse.x <= r.x + r.w && mouse.y >= r.y && mouse.y <= r.y + r.h;
-    ctx.fillStyle = !en ? '#051a0d' : r.def.accent ? (hov ? '#4a3a0a' : '#2b2206') : (hov ? '#0a4423' : '#062b16');
+    ctx.fillStyle = !en ? '#041a0e' : r.def.accent ? (hov ? '#0d4a26' : '#0a3a1e') : (hov ? '#0a4a26' : '#062b18');
     ctx.fillRect(r.x, r.y, r.w, r.h);
-    ctx.strokeStyle = r.def.accent ? '#b8860b' : '#2c7a45';
+    ctx.strokeStyle = r.def.accent ? '#3dff6e' : '#2f9e57';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
-    ctx.fillStyle = !en ? '#3a5c46' : r.def.accent ? '#ffd23a' : '#7dffab';
+    ctx.fillStyle = !en ? '#3f7a56' : r.def.accent ? '#baffc9' : '#7dffab';
     ctx.font = 'bold 13px monospace';
     const label = typeof r.def.label === 'function' ? r.def.label() : r.def.label;
     const tw = ctx.measureText(label).width;
     ctx.fillText(label, r.x + (r.w - tw) / 2, r.y + 28);
   }
 
-  ctx.fillStyle = '#6fae83';
+  ctx.fillStyle = '#58b878';
   ctx.font = '9px monospace';
   const HELP_TEXT = 'УПРАВЛЕНИЕ: тап по ВС — выбор, по обзору — вектор; кнопки ▲▼ — ±1000 фт, ◀► — ±10 уз, ПОСАДКА — допуск. ДОПУСК: 09L — гражд., 09R — воен., 09E — АВАР.(SOS 30с); заход слева ►, ≤3500 фт, ≤210 уз. Столкновение — конец смены; уход за обзор — ок. МОДЕЛИ: Cessna 172 · A320/A380 · 747-8F · An-124 · Typhoon · Mirage · Gripen · C-17 · Il-76.';
   wrapText(HELP_TEXT, 70).slice(0, 7).forEach((ln, i) => ctx.fillText(ln, 10, PANEL_Y + 204 + i * 13));
@@ -1712,13 +1712,13 @@ function drawMenu() {
   const x0 = (big ? 30 : 16), y0 = big ? 92 : 80;   // блок повыше — внизу виден радар с полосами
   ctx.fillStyle = 'rgba(4, 24, 12, 0.92)';
   ctx.fillRect(x0, y0, bw, bh);
-  ctx.strokeStyle = '#2c7a45';
+  ctx.strokeStyle = '#2f9e57';
   ctx.lineWidth = 2;
   ctx.strokeRect(x0 + 1, y0 + 1, bw - 2, bh - 2);
   ctx.font = fs + 'px monospace';
   ctx.textAlign = 'center';
   lines.forEach((ln, i) => {
-    ctx.fillStyle = '#c8ffd8';   // весь текст меню одним цветом
+    ctx.fillStyle = '#bff5d2';   // весь текст меню одним цветом
     ctx.fillText(ln, VW / 2, y0 + (big ? 20 : 17) + i * lh);
   });
   ctx.textAlign = 'left';
@@ -1728,30 +1728,30 @@ function drawMenu() {
 function drawPause() {
   ctx.fillStyle = 'rgba(2, 6, 2, 0.7)';
   ctx.fillRect(0, 0, VW, RH);
-  centerText(['ПАУЗА', 'Кнопка «ДАЛЬШЕ» — продолжить'], 250, 28, 24, '#ffd23a');
+  centerText(['ПАУЗА', 'Кнопка «ДАЛЬШЕ» — продолжить'], 250, 28, 24, '#baffc9');
 }
 
 function drawOver() {
-  ctx.fillStyle = 'rgba(20, 2, 2, 0.85)';
+  ctx.fillStyle = 'rgba(2,12,6,0.88)';
   ctx.fillRect(0, 0, VW, RH);
-  centerText(['КОНЕЦ СМЕНЫ'], 140, 32, 22, '#ff5a5a');
+  centerText(['КОНЕЦ СМЕНЫ'], 140, 32, 22, '#eaffea');
   const reasonLines = wrapText(G.overReason, 34);
-  centerText(reasonLines, 180, 18, 12, '#ffb0b0');
+  centerText(reasonLines, 180, 18, 12, '#eaffea');
   centerText([
     'Счёт: ' + G.score + '  Село: ' + G.landed,
     'Рекорд: ' + G.best,
     '',
     'Кнопка «ЗАНОВО» внизу — новая смена',
-  ], 180 + reasonLines.length * 18 + 16, 20, 12, '#ffd9d9');
+  ], 180 + reasonLines.length * 18 + 16, 20, 12, '#eaffea');
 }
 
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#0b0e0b';
+  ctx.fillStyle = '#050d08';
   ctx.fillRect(0, 0, cw, ch);
 
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
-  ctx.fillStyle = '#020602';
+  ctx.fillStyle = '#010a05';
   ctx.fillRect(0, 0, VW, VH);
 
   drawHUD();
@@ -1768,7 +1768,7 @@ function draw() {
   drawEffects();
   drawBooms();
   drawMissiles();
-  if (G.state === 'dying') { ctx.fillStyle = 'rgba(160,30,15,0.16)'; ctx.fillRect(0, 0, VW, RH); }
+  if (G.state === 'dying') { ctx.fillStyle = 'rgba(120,255,170,0.16)'; ctx.fillRect(0, 0, VW, RH); }
   drawToasts();
   drawTutorial();
   drawCongrats();
@@ -1780,7 +1780,11 @@ function draw() {
   ctx.restore();
   drawPanel();
 
-  ctx.strokeStyle = '#1d5c33';
+  ctx.strokeStyle = '#1f7a44';
+  // ретро-сканлайны поверх всего (CRT-люминофор)
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let sy = 0; sy < VH; sy += 4) ctx.fillRect(0, sy, VW, 1);
+
   ctx.strokeRect(0.5, 0.5, VW - 1, VH - 1);
 }
 
