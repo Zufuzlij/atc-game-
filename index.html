@@ -1387,15 +1387,15 @@ function drawEffects() {
     if (e.fire) {
       const fa = clamp(1 - e.t / e.life, 0, 1);
       ctx.fillStyle = 'rgba(190,255,' + (140 + Math.floor(80 * (1 - fa))) + ',200,' + (fa * 0.9).toFixed(2) + ')';
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.size * (1 + e.t * 2), 0, Math.PI * 2);
-      ctx.fill();
+      const fs2 = e.size * (1 + e.t * 2);   // огонь — горячий пиксель-квадрат
+      ctx.fillRect(e.x - fs2 / 2, e.y - fs2 / 2, fs2, fs2);
     } else if (e.smoke) {
       const a = clamp(1 - e.t / e.life, 0, 1) * 0.6;
+      const g = e.size + e.t * 6;
+      const ps = Math.max(2, g / 3);   // дым — пиксельный блок 3x3, растёт и тает
       ctx.fillStyle = 'rgba(140, 255, 180, ' + a.toFixed(2) + ')';
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.size + e.t * 6, 0, Math.PI * 2);
-      ctx.fill();
+      for (let ix = -1; ix <= 1; ix++) for (let iy = -1; iy <= 1; iy++)
+        ctx.fillRect(e.x + ix * ps - ps / 2, e.y + iy * ps - ps / 2, ps, ps);
     } else {
       const a = 1 - e.t;
       ctx.strokeStyle = 'rgba(94, 255, 138, ' + a.toFixed(2) + ')';
