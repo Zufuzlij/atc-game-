@@ -817,9 +817,9 @@ function drawRunway() {
   for (const r of RWYS) {
     const { x1, x2, y } = r;
     const isMil = r === RWYS[1], isEm = !!r.em;
-    ctx.fillStyle = isEm ? '#0a2416' : isMil ? '#0d2013' : '#07160d';
+    ctx.fillStyle = isEm ? '#2a0d0d' : isMil ? '#0d2013' : '#07160d';   // 09E — красная (SOS)
     ctx.fillRect(x1 - 8, y - 7, (x2 - x1) + 16, 14);
-    ctx.strokeStyle = isEm ? '#3dff6e' : isMil ? '#7dffab' : '#9fe8bb';
+    ctx.strokeStyle = isEm ? '#ff5040' : isMil ? '#7dffab' : '#9fe8bb';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x1 - 8, y - 7, (x2 - x1) + 16, 14);
     ctx.strokeStyle = 'rgba(200,255,220,0.8)';
@@ -834,7 +834,7 @@ function drawRunway() {
       ctx.fillRect(x1 + 2 + i * 5, y - 5, 2, 10);
       ctx.fillRect(x2 - 4 - i * 5, y - 5, 2, 10);
     }
-    ctx.strokeStyle = isEm ? 'rgba(61,255,110,0.5)' : 'rgba(200,255,220,0.35)';
+    ctx.strokeStyle = isEm ? 'rgba(255,80,64,0.55)' : 'rgba(200,255,220,0.35)';
     ctx.setLineDash([10, 8]);
     ctx.beginPath();
     ctx.moveTo(20, y);
@@ -852,7 +852,7 @@ function drawRunway() {
     ctx.font = '11px monospace';
     ctx.fillText('RWY ' + r.name, x1 - 8, y - 14);
     ctx.fillText('► на восток', x2 + 12, y + 4);
-    ctx.fillStyle = isEm ? 'rgba(160,255,190,0.95)' : isMil ? 'rgba(150,255,190,0.9)' : 'rgba(200,255,215,0.45)';
+    ctx.fillStyle = isEm ? 'rgba(255,90,70,0.95)' : isMil ? 'rgba(150,255,190,0.9)' : 'rgba(200,255,215,0.45)';
     ctx.font = '10px monospace';
     ctx.fillText(isEm ? 'аварийная' : isMil ? 'военные' : 'гражданские', x1 - 8, y + 22);
     // антенны-маяки на посадочной прямой: у военной — красные и мигают
@@ -862,7 +862,7 @@ function drawRunway() {
       ctx.beginPath(); ctx.moveTo(ax, y); ctx.lineTo(ax, y - 12); ctx.stroke();
       const blink = isMil || isEm;
       const on = !blink || Math.floor(G.time * 3) % 2 === 0;
-      ctx.fillStyle = blink ? (on ? '#eaffea' : 'rgba(120,255,170,0.25)') : '#3dff6e';
+      ctx.fillStyle = isEm ? (on ? '#ff5a5a' : 'rgba(255,60,50,0.25)') : (blink ? (on ? '#eaffea' : 'rgba(120,255,170,0.25)') : '#3dff6e');   // антенны 09E красные
       ctx.beginPath(); ctx.arc(ax, y - 13.5, 2.4, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -1176,7 +1176,7 @@ function drawPlane(p) {
   let color = T.color;
   if (p.state === 'landing') color = '#baffc9';
   if (p.state === 'rolling') color = '#b8ffc9';
-  if (inConflict) color = blink ? '#eaffea' : '#eaffea';
+  if (inConflict) color = blink ? '#ff5a5a' : '#ff2020';   // предупреждение — красным
   if (isSel) color = '#dcffe6';
 
   if (isSel && p.vec && p.state === 'inbound') {
@@ -1266,7 +1266,7 @@ function drawPlane(p) {
   ctx.fillText(line1, p.x + 17, p.y - 8);
   ctx.fillText(line2, p.x + 17, p.y + 3);
   if (p.emergency) {
-    ctx.fillStyle = Math.floor(G.time * 3) % 2 === 0 ? '#eaffea' : '#eaffea';
+    ctx.fillStyle = Math.floor(G.time * 3) % 2 === 0 ? '#ff5a5a' : '#ff2020';   // SOS — красный
     ctx.font = 'bold 10px monospace';
     ctx.fillText(p.hijacked ? 'УГОН!' : 'SOS ' + Math.ceil(p.emT) + 'с', p.x - 16, p.y - 13);
     ctx.font = '10px monospace';
@@ -1414,7 +1414,7 @@ function drawToasts() {
   G.toasts.forEach((t, i) => {
     const alpha = clamp(1 - (now - t.t0) / 4000, 0, 1);
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = t.cls === 'ok' ? '#5eff8a' : t.cls === 'bad' ? '#eaffea' : '#7dffab';
+    ctx.fillStyle = t.cls === 'ok' ? '#5eff8a' : t.cls === 'bad' ? '#ff6b6b' : '#7dffab';
     ctx.fillText(t.text, 10, RH - 14 - (G.toasts.length - 1 - i) * 17);
   });
   ctx.globalAlpha = 1;
@@ -1447,7 +1447,7 @@ function drawSelBox() {
   ctx.fillText(p.cs + (p.emergency ? ' 🚨SOS' : '') + ' · RWY ' + r.name + ': заход слева ►', bx + 8, by + 15);
   const yOff = p.emergency ? 14 : 0;
   if (p.emergency) {
-    ctx.fillStyle = '#eaffea';
+    ctx.fillStyle = '#ff6b5a';   // SOS в панели задания — красный
     ctx.fillText(p.emReason + ' · ' + Math.ceil(p.emT) + 'с', bx + 8, by + 28);
   }
   const dAlt = Math.round(p.targetAlt - p.alt);
@@ -1463,7 +1463,7 @@ function drawSelBox() {
     ['удаление до полосы', p.x <= r.x1 + 20 && p.x >= r.x1 - 600],
   ];
   checks.forEach((c, i) => {
-    ctx.fillStyle = c[1] ? '#5eff8a' : '#eaffea';
+    ctx.fillStyle = c[1] ? '#5eff8a' : '#ff6b6b';   // ✗ — красная (предупреждение)
     ctx.fillText((c[1] ? '✓ ' : '✗ ') + c[0], bx + 8, by + 46 + yOff + i * 13);
   });
 }
