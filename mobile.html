@@ -327,15 +327,15 @@ const TUT_STEPS = [
   { kind: 'task', briefSecs: 5, title: '⚠ Конфликт двух бортов!',
     lines: [
       'Два борта на встречных курсах — столкновение = конец смены!',
-      'Борт уже выбран: измени высоту (W/S) или задай вектор. Быстро!',
+      'Оба борта на 200 уз! Борт выбран: измени высоту (W/S) или вектор. Быстро!',
     ],
     praise: 'Конфликт устранён!',
     enter: () => {
       tutClearDemo();
-      const gap = Math.min(420, Math.round(VW * 0.7));   // дистанция побольше: на 100 уз успеть среагировать
+      const gap = Math.min(560, Math.round(VW * 0.8));   // дистанция побольше: на 200 уз успеть среагировать
       const y = Math.round(RH * 0.42), x = Math.min(Math.round(VW * 0.36), VW - gap - 40);
-      const a = tutMakePlane({ cs: 'AERO 301', x, y, hdg: 0, alt: 6000, targetAlt: 6000, spd: 100, targetSpd: 100, tutDemo: true });
-      tutMakePlane({ cs: 'AERO 302', x: x + gap, y, hdg: 180, alt: 6000, targetAlt: 6000, spd: 100, targetSpd: 100, tutDemo: true });
+      const a = tutMakePlane({ cs: 'AERO 301', x, y, hdg: 0, alt: 6000, targetAlt: 6000, spd: 200, targetSpd: 200, tutDemo: true });
+      tutMakePlane({ cs: 'AERO 302', x: x + gap, y, hdg: 180, alt: 6000, targetAlt: 6000, spd: 200, targetSpd: 200, tutDemo: true });
       G.selected = a.id;
     },
     done: () => { const st = G.tut; if (G.conflicts.size > 0) st.conflictSeen = true; return !!(st.conflictSeen && G.conflicts.size === 0) || G.time - st.phaseStart > 10; } },
