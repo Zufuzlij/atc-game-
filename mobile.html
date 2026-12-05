@@ -251,7 +251,7 @@ function tutSpawnPlayer(o) {   // учебный борт игрока — вс�
 }
 function tutSpawnHelper(p) {   // второй борт РЯДОМ с бортом игрока, на пересекающемся курсе
   const q = tutMakePlane({
-    cs: 'AERO 202', x: clamp(p.x + VW * 0.22, 40, VW - 40), y: clamp(p.y - RH * 0.12, 40, RH - 40),
+    cs: 'AERO 202', x: clamp(p.x + VW * 0.13, 40, VW - 40), y: clamp(p.y - RH * 0.07, 40, RH - 40),   // ближе к борту игрока
     alt: p.alt, targetAlt: p.alt, spd: 150, targetSpd: 150, tutObstacle: true,
   });
   q.vec = { x: p.x, y: p.y };   // прямо в борт игрока — в лоб
@@ -304,11 +304,11 @@ const TUT_STEPS = [
   { kind: 'press', want: 'spdDn', briefSecs: 4, praiseSecs: 3.5, title: 'Скорость — сброс',
     lines: [
       'Скорость в узлах; для посадки ≤ 210 уз.',
-      'Оба борта на 300 уз летят в лоб — сбрось скорость, чтобы разойтись!',
+      'Оба борта на 200 уз летят в лоб — сбрось скорость, чтобы разойтись!',
     ],
     hint: 'Нажми «−10 уз» (A)',
     praise: 'Скорость падает!',
-    enter: () => { tutClearDemo(); const p = tutSpawnPlayer({ spd: 300, targetSpd: 300 }); G.selected = p.id; const q = tutSpawnHelper(p); q.spd = q.targetSpd = 300; } },
+    enter: () => { tutClearDemo(); const p = tutSpawnPlayer({ spd: 200, targetSpd: 200 }); G.selected = p.id; const q = tutSpawnHelper(p); q.spd = q.targetSpd = 200; } },
   { kind: 'press', want: 'spdUp', briefSecs: 3, title: 'Скорость — газ',
     lines: [
       'Ускорься, чтобы уйти от опасного сближения.',
