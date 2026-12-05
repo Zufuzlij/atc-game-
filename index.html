@@ -304,12 +304,13 @@ const TUT_STEPS = [
     praise: 'Конфликт устранён!',
     enter: () => {
       tutClearDemo();
-      const y = Math.round(RH * 0.42), x = Math.round(W * 0.36);
-      const a = tutMakePlane({ cs: 'AERO 301', x, y, hdg: 0, alt: 6000, targetAlt: 6000, spd: 40, targetSpd: 40, tutDemo: true });
-      tutMakePlane({ cs: 'AERO 302', x: x + 150, y, hdg: 180, alt: 6000, targetAlt: 6000, spd: 40, targetSpd: 40, tutDemo: true });
+      const gap = Math.min(420, Math.round(W * 0.7));   // дистанция побольше: на 100 уз успеть среагировать
+      const y = Math.round(RH * 0.42), x = Math.min(Math.round(W * 0.36), W - gap - 40);
+      const a = tutMakePlane({ cs: 'AERO 301', x, y, hdg: 0, alt: 6000, targetAlt: 6000, spd: 100, targetSpd: 100, tutDemo: true });
+      tutMakePlane({ cs: 'AERO 302', x: x + gap, y, hdg: 180, alt: 6000, targetAlt: 6000, spd: 100, targetSpd: 100, tutDemo: true });
       G.selected = a.id;
     },
-    done: () => { const st = G.tut; if (G.conflicts.size > 0) st.conflictSeen = true; return !!(st.conflictSeen && G.conflicts.size === 0) || G.time - st.phaseStart > 30; } },
+    done: () => { const st = G.tut; if (G.conflicts.size > 0) st.conflictSeen = true; return !!(st.conflictSeen && G.conflicts.size === 0) || G.time - st.phaseStart > 10; } },
   { kind: 'press', want: 'land', briefSecs: 4, title: 'Посадка: «ПОСАДКА (L)»',
     lines: [
       'Борт на прямой 09L. В панели 5 галочек готовности должны быть ✔ зелёными.',
