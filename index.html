@@ -576,7 +576,10 @@ function removePlane(p) {
   G.handled++;
 }
 
+function speedMul() { return 1 + 0.12 * Math.min(10, Math.floor((G.landed || 0) / 7)); }   // сложность: +12% скорости за каждые 7 посадок, до x2.2
+
 function update(dt) {
+  if (!(G.tut && !G.tut.done)) dt *= speedMul();   // в обучении — нормальная скорость, в реальной игре — растёт
   if (G.state === 'dying') {
     G.dyingT += dt;
     updateBooms(dt);
@@ -1555,6 +1558,7 @@ function drawHUD() {
     ['ВРЕМЯ: ', fmtTime(G.time), 330, '#5eff8a'],
     ['УР: ', G.level + '·' + (G.handled % 6), 435, '#5eff8a'],
     ['БОРТОВ: ', G.planes.length, 540, '#5eff8a'],
+    ['СКОРОСТЬ: ', '×' + speedMul().toFixed(1), 645, '#baffc9'],
     ['РЕКОРД: ', G.best, 800, '#baffc9'],
   ];
   for (const [label, val, x, color] of items) {
