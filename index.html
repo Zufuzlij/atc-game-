@@ -188,6 +188,7 @@ function tutAdvance() {
     st.done = true;
     st.doneAt = G.time;
     st.frozen = false;
+    tutClearDemo();   // убираем все учебные борты — дальше только реальные
     spawnPlane(); G.spawnT = 2;   // сразу настоящий борт — реальная смена
     G.score += 50;
     localStorage.setItem(TUT_KEY, '1');
@@ -754,7 +755,7 @@ function update(dt) {
       const dist = Math.hypot(dx, dy);
       if (Math.abs(a.alt - b.alt) < VERT_SEP) {
         if (dist < MIN_SEP) {
-          if (a.tutObstacle || b.tutObstacle || a.tutScenery || b.tutScenery || a.hunter || b.hunter) { /* учебные борта: только предупреждение, без game over */ }
+          if ((tutActive && (a.tutObstacle || b.tutObstacle || a.tutScenery || b.tutScenery)) || a.hunter || b.hunter) { /* учебные борта: только предупреждение, без game over */ }
           else {
             spawnBoom(a.x, a.y);   // оба борта взрываются...
             spawnBoom(b.x, b.y);
