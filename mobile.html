@@ -575,7 +575,7 @@ function landSuccess(p) {
   G.score += base + bonus + emBonus + terrorBonus;
   G.effects.push({ x: p.x, y: p.y, t: 0, type: 'land' });
   toast(p.cs + (p.emergency ? ' 🚨 СПАСЕН' : '') + ' коснулся полосы. +' + (base + bonus + emBonus + terrorBonus), 'ok');
-  if (terrorBonus) toast('🚨 Террорист на борту ' + p.cs + ' после посадки задержан и заключён под стражу! +300', 'ok');
+  if (terrorBonus) toast('🚨 ' + p.cs + ': террорист задержан и заключён под стражу! +300', 'ok');
   chime();
   if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate([40, 50, 40]);
   if (G.landed % 5 === 0) {
@@ -1437,12 +1437,18 @@ function drawToasts() {
   const now = performance.now();
   G.toasts = G.toasts.filter(t => now - t.t0 < 4200);
   ctx.font = '12px monospace';
-  G.toasts.forEach((t, i) => {
+  const cw = ctx.measureText('M').width || 7.2;
+  const maxChars = Math.max(10, Math.floor((VW - 20) / cw));
+  let y = RH - 4;
+  for (let i = G.toasts.length - 1; i >= 0; i--) {   // новые внизу; длинный текст — до 2 строк в ширину экрана
+    const t = G.toasts[i];
     const alpha = clamp(1 - (now - t.t0) / 4000, 0, 1);
+    let lines = wrapText(t.text, maxChars);
+    if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].slice(0, -1) + '…'; }
     ctx.globalAlpha = alpha;
     ctx.fillStyle = t.cls === 'ok' ? '#5eff8a' : t.cls === 'bad' ? '#ff6b6b' : '#7dffab';
-    ctx.fillText(t.text, 8, RH - 10 - (G.toasts.length - 1 - i) * 15);
-  });
+    for (let li = lines.length - 1; li >= 0; li--) { y -= 14; ctx.fillText(lines[li], 8, y); }
+  }
   ctx.globalAlpha = 1;
 }
 
